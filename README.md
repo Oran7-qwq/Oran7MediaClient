@@ -2,7 +2,7 @@
   <img src="docs/images/readme-banner.svg" alt="Oran7MediaClient — Personal Media Workspace" width="100%">
 </p>
 
-<h1 align="center">Oran柒 MediaClient</h1>
+<h1 align="center">Oran7MediaClient</h1>
 
 <p align="center">
   <strong>音乐、视频与桌面录制，一个属于自己的多媒体空间。</strong>
