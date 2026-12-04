@@ -2,6 +2,10 @@
     "__schemaVersion__": 1,
     "__name__": "Oran7VideoPlayer",
     "__tokens__": {
-        "ScaleMode": "Fit"
+        "ScaleMode": "Fit",
+        "DanmakuOpacity": 0.95,
+        "DanmakuDensity": 1.0,
+        "DanmakuHeightRatio": 1.0,
+        "DanmakuFontSize": 26
     }
 }

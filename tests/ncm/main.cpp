@@ -6,12 +6,19 @@
 #include "NcmProtocol.h"
 #include "BlockingCurl.h"
 #include "NcmAsyncHandlers.h"
+#include "WebLoginController.h"
 #include <QCoreApplication>
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QSignalSpy>
 #include <QUrlQuery>
 #include <QSet>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTest>
+#include <QTimer>
+#include <QWebSocket>
+#include <QWebSocketServer>
 #include <thread>
 #include <mutex>
 #include <cstdio>
@@ -48,8 +55,74 @@ static void reply(CurlHttpClient& transport,NcmRequest request,QByteArray body,i
 }
 static QJsonObject parse(const char* text){return QJsonDocument::fromJson(text).object();}
 static void push(const char* path,const char* body,int status=200,bool ok=true){fixtures.append({path,body,status,ok});}
+
+// 替身只提供本地页面发现和连接生命周期，不接触任何账号或真实浏览器。
+static int runLoginBrowserFixture(QCoreApplication& app, quint16 port)
+{
+    QTcpServer http;
+    QWebSocketServer page("NetEase fixture", QWebSocketServer::NonSecureMode);
+    if (!http.listen(QHostAddress::LocalHost, port) || !page.listen(QHostAddress::LocalHost))
+        return 2;
+    const QJsonArray targets{QJsonObject{{"type", "page"}, {"url", "https://music.163.com/login"},
+        {"webSocketDebuggerUrl", page.serverUrl().toString()}}};
+    const auto body = QJsonDocument(targets).toJson(QJsonDocument::Compact);
+    QObject::connect(&http, &QTcpServer::newConnection, &app, [&] {
+        auto* socket = http.nextPendingConnection();
+        QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket, body] {
+            if (!socket->peek(4096).contains("\r\n\r\n"))
+                return;
+            socket->readAll();
+            socket->write("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: "
+                + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+            socket->disconnectFromHost();
+        });
+    });
+    int connections = 0;
+    QObject::connect(&page, &QWebSocketServer::newConnection, &app, [&] {
+        auto* socket = page.nextPendingConnection();
+        socket->setParent(&page);
+        QObject::connect(socket, &QWebSocket::disconnected, socket, &QObject::deleteLater);
+        if (++connections == 1)
+            QTimer::singleShot(50, socket, [socket] { socket->close(); });
+        else
+            QTimer::singleShot(150, &app, &QCoreApplication::quit);
+    });
+    QTimer::singleShot(10000, &app, &QCoreApplication::quit);
+    return app.exec();
+}
+
+static void checkLoginBrowserLifecycle()
+{
+    using State = WebLoginController::WebLoginState;
+    WebLoginController login(nullptr, nullptr, QCoreApplication::applicationFilePath());
+    auto* pageSocket = login.findChild<QWebSocket*>();
+    check(pageSocket, "real browser controller owns its page connection");
+    QSignalSpy connections(pageSocket, &QWebSocket::connected);
+    QSignalSpy failures(&login, &WebLoginController::loginFailed);
+    login.start();
+    check(QTest::qWaitFor([&] { return connections.count() == 2; }, 5000),
+          "a replaced page reconnects inside the same browser login attempt");
+    check(QTest::qWaitFor([&] { return login.loginState() == State::Idle; }, 4000)
+              && login.statusText().isEmpty() && failures.isEmpty(),
+          "closing the browser restores the initial login action without reporting login failure");
+    login.start();
+    check(QTest::qWaitFor([&] { return login.loginState() == State::WaitingLogin; }, 4000),
+          "opening the browser again starts a fresh login after external close");
+    login.cancel();
+    QTest::qWait(850);
+    check(login.loginState() == State::Idle && connections.count() == 3,
+          "cleanup leaves no reconnect work that can revive a cancelled login");
+}
+
 int main(int argc,char** argv) {
     QCoreApplication app(argc,argv);
+    const QString portPrefix = QStringLiteral("--remote-debugging-port=");
+    for (const auto& argument : app.arguments()) {
+        if (argument.startsWith(portPrefix))
+            return runLoginBrowserFixture(app, argument.mid(portPrefix.size()).toUShort());
+    }
+    checkLoginBrowserLifecycle();
     const auto legacy=Oran7NcmJsonMapper::track(parse(R"({"id":11,"name":"曲目","artists":[{"name":"甲","img1v1Url":"artist-cover"},{"name":"乙"}],"album":{"name":"专辑"},"duration":123456,"fee":1})"));
     check(legacy&&legacy->songId==11&&legacy->artist=="甲 / 乙"&&legacy->isVip,"旧字段解析与 fee==1");
     check(legacy->cover=="artist-cover"&&legacy->durationMs==123456,"搜索封面兜底与毫秒精度");

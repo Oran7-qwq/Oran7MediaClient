@@ -20,10 +20,20 @@ std::function<void(AVFrame*)> D3D11VideoItem::frameSubmitter() const
     const auto mailbox = m_mailbox;
     return [mailbox](AVFrame* frame) { mailbox->submit(frame); };
 }
+std::function<void()> D3D11VideoItem::frameDiscarder() const
+{
+    const auto mailbox = m_mailbox;
+    return [mailbox] { mailbox->discardPending(); };
+}
 void D3D11VideoItem::renderBlackFrame()
 {
     Q_ASSERT(QThread::currentThread() == thread());
     m_mailbox->clear();
+    if (!m_frameInfo.isEmpty())
+    {
+        m_frameInfo.clear();
+        emit frameInfoChanged();
+    }
     update();
 }
 void D3D11VideoItem::setContentRect(const QRectF& rect)
@@ -45,6 +55,8 @@ void D3D11VideoItem::drainMailbox()
     {
         if (m_debugLog.load(std::memory_order_relaxed))
             INFO_LOG << "QRhi video input fps=" << delivery.info.fps << "format=" << delivery.info.dxgiFormatName;
+        m_frameInfo = Oran7VideoInfo_To_QVariantMap(delivery.info);
+        emit frameInfoChanged();
         emit sendVideoFrameInfo(delivery.info);
     }
     if (delivery.update)

@@ -1,6 +1,5 @@
 import QtQuick 2.15
 import QtQuick.Controls
-import Qt5Compat.GraphicalEffects
 import QtCore
 import QtQuick.Dialogs
 import "../../Basic"
@@ -13,33 +12,17 @@ import Oran7UI.Impl
 
 Item {
     id: root
-    anchors.left: parent.left
-    anchors.leftMargin: 0
-    anchors.top: parent.top
-    anchors.topMargin: 14
+    property string __stack__: "NetEaseMusicStack"
+    property real providerHeaderInset: 0
+    property real bottomOverlayInset: 0
     clip: true
 
     //====================   define Properties    =====================//
 
-    property string pageName: ""
     readonly property int likedPageIndex: 0
     readonly property int searchPageIndex: 1
-    readonly property int recommendationPageIndex: 2
-    function focusRecommendations() {
-        searchMuscStack_playlistView.switchToPage(recommendationPageIndex)
-        Qt.callLater(searchMuscStack_playlistView.scrollToCurrentIndex)
-    }
-    Connections {
-        target: Client.musicQueue
-        function onRecommendationActivated() { root.focusRecommendations() }
-    }
-    Connections {
-        target: Client.playback
-        function onCurrentTrackChanged() {
-            if (searchMuscStack_playlistView.currentPageIndex === root.recommendationPageIndex)
-                Qt.callLater(searchMuscStack_playlistView.scrollToCurrentIndex)
-        }
-    }
+    function openLogin() { netEaseLoginPopup.open() }
+    onVisibleChanged: { if (!visible) netEaseLoginPopup.close() }
 
     // 搜索结果由 Client 持有；网络返回后一次提交完整快照。
     readonly property var searchCacheListModel: Client.tracks.search
@@ -70,32 +53,23 @@ Item {
         }, function(result) {
             if (gen !== root._searchGeneration) return;   // 过期结果（期间又发起新搜索），丢弃
             Client.tracks.replaceSearchResults(result);
-            // --- 原 onSearchFinished：重新定位当前播放 + 入场动画 ---
+            // 搜索结果从空列表装载时由列表统一处理入场。
             var playingIdx = searchMuscStack_playlistView.indexForCurrentPlaying();
             searchMuscStack_playlistView.curPlayingIndex = BasicConfig.isPlaying ? playingIdx : -1;
             searchMuscStack_playlistView.curSelectingIndex = playingIdx;
-            if (result.length > 0)
-                searchMuscStack_playlistView.animateItemsFromIndex(0);
         }, function(error) {
             if (gen !== root._searchGeneration) return;   // 过期请求的失败，忽略
             console.warn("MusicSearch failed:", error);   // 原 onSearchFailed
         });
     }
 
-    // 获取mainWindow
-    function findMainWindow() {
-        return BasicConfig.mainWindow;
-    }
-
-    property var mainWindow: null
-
-    // ==================== StackView 活动状态检测 ====================//
+    // 由音乐终端传入主页面及服务页签的活动状态。
     property bool isActive: false
+    readonly property bool presentationReady: searchMuscStack_playlistView.presentationReady
     // 页面激活：提示文案淡入并计时 5 秒后淡出；页面失活：停止计时立即淡出
     onIsActiveChanged: {
-        // 只记录页面聚焦，浏览其他页面不结束后台的推荐会话。
-        BasicConfig.searchMusicStackActive = root.isActive;
         if (root.isActive) {
+            Qt.callLater(root.activeResponseTask);
             // 超过三次不再重新显示
             if (ncmPlainTextLabel.showCount >= 3)
                 return;
@@ -113,83 +87,22 @@ Item {
         interval: 5000
         onTriggered: ncmPlainTextLabel.opacity = 0.0
     }
-    property var _myStackView: null
-    property var stackView_rootItemContainer: root //包含此组件的外部作为stackViewItem的根项
-
-    function findAndSetupStackView() {
-        if (StackView.view) {
-            _myStackView = StackView.view;
-        } else {
-            var parent = root.parent;
-            var depth = 0;
-            while (parent && depth < 20) {
-                if (typeof parent.push === "function" && typeof parent.pop === "function") {
-                    _myStackView = parent;
-                    break;
-                }
-                parent = parent.parent;
-                depth++;
-            }
-        }
-
-        if (_myStackView) {
-            _myStackView.currentItemChanged.connect(updateActiveState);
-            updateActiveState();
-        }
-    }
-
-    function updateActiveState() {
-        if (!_myStackView || !_myStackView.currentItem) {
-            root.isActive = false;
-            return;
-        }
-
-        root.isActive = (_myStackView.currentItem === root.stackView_rootItemContainer);
-        if (root.isActive) {
-            //Page被激活 -> touch 业务
-            root.activeResponseTask()
-        }
-    }
 
     //Page被激活 -> touch 业务
     function activeResponseTask(){
+        if (!root.isActive || !searchMuscStack_playlistView.listModel)
+            return;
         // 页面激活同步：当前播放歌曲在本列表则聚焦正确索引，否则重置 -1
         // 网络歌优先按 songId 定位（filepath 是临时地址）
         var idx = searchMuscStack_playlistView.indexForCurrentPlaying();
         searchMuscStack_playlistView.curSelectingIndex = idx;
         searchMuscStack_playlistView.curPlayingIndex = BasicConfig.isPlaying ? idx : -1;
-        searchMuscStack_playlistView.animateItemsFromIndex(0)
-        // 长列表定位：把当前选中/播放项滚动到可见区域最顶部
-        searchMuscStack_playlistView.scrollToCurrentIndex()
+        // 初次模型交接已定位当前歌曲；缓存页返回保留滚动位置，避免入场时再次布局。
     }
 
     Component.onCompleted: {
-        if (Client.musicQueue.owner === "recommendation") Qt.callLater(root.focusRecommendations)
-        Qt.callLater(findAndSetupStackView);
         // 喜欢列表成为首个页签，首次进入也提交加载意图，沿用服务已有缓存去重。
         BasicConfig.fetchNeteaseLikedSongs();
-
-        // 自动重新登录：页面实例化时若有挂起的重登请求（跳转先于弹窗创建），在此补开
-        if (BasicConfig.pendingNeteaseLoginPopup) {
-            BasicConfig.pendingNeteaseLoginPopup = false;
-            netEaseLoginPopup.open();
-        }
-
-        // 延迟执行，确保BasicConfig.mainWindow已设置
-        Qt.callLater(function() {
-            mainWindow = findMainWindow();
-
-            // 检查blurSource状态
-            if(searchMuscStack_playlistView.enableListBlurEffect && !searchMuscStack_playlistView.blurSource){
-                console.warn("Warning: blurSource is null. mainWindow:", mainWindow);
-            }
-        });
-    }
-
-    Component.onDestruction: {
-        if (_myStackView) {
-            _myStackView.currentItemChanged.disconnect(updateActiveState);
-        }
     }
 
     //=======================  Ui  ====================//
@@ -211,6 +124,11 @@ Item {
         anchors.leftMargin: 30
         anchors.top: root.top
         anchors.topMargin: 10
+        width: Math.max(0, searchTopBar.x - x - 12)
+        visible: width >= 130
+        wrapMode: Text.Wrap
+        maximumLineCount: 2
+        elide: Text.ElideRight
         color:Oran7Theme.Oran7MusicPlaylistView["textColorBase-6"]
         text:qsTranslate("Oran7Ui", "注意这里的 \"喜欢\"操作 和 \"拖动排序操作\":\n都会同步到您的网易云音乐官方账号上哦。")
         font.pixelSize: 12
@@ -227,157 +145,54 @@ Item {
         }
     }
 
-    // =====================  搜索框  =====================//
-    // 提取自 TopLeftBar.qml 的 searchRectangleBorder（TopLeftBar 组件已暂停维护）
-    Rectangle {
-        id: searchRectangleBorder
-        visible: true
-        anchors.horizontalCenter: root.horizontalCenter
-        anchors.top: root.top
+    Oran7MusicSearchBar {
+        id: searchTopBar
+        objectName: "neteaseSearchTopBar"
+        anchors.left: parent.left
+        anchors.leftMargin: searchMuscStack_playlistView.leftMargin
+        anchors.top: parent.top
         anchors.topMargin: 7
-        width: 248
-        height: 38
-        radius: width/2
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { color: "#2a1a22"; position: 0.0 }
-            GradientStop { color: "#382635"; position: 1.0 }
+        providerHeaderInset: root.providerHeaderInset
+        inputObjectName: "neteaseSearchField"
+        buttonObjectName: "neteaseSearchButton"
+        placeholderText: qsTranslate("Oran7Ui", "网易云音乐")
+        maximumLength: 70
+
+        onSearchRequested: {
+            const keywords = searchTopBar.keywords;
+            if (!keywords.length) return;
+            root.searchTriggered(keywords);
+            searchTopBar.clearSearchFocus();
         }
-        Rectangle {
-            id: searchRectangle
-            anchors.fill: parent
-            anchors.margins: 1
-            color: "#191d2b"
-            radius: width/2
-            anchors.verticalCenter: parent.verticalCenter
-            clip: true
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { color: "#fef2e8"; position: 0.0 }
-                GradientStop { color: "#fef2e8"; position: BasicConfig.gradientPosition2 }
-            }
 
-            Image {
-                id: serchImage
-                height: parent.height
-                width: height
-                source: "qrc:/image/search.png"
-                scale: 1
-                anchors.left: parent.left
-                anchors.leftMargin: 8
-                anchors.verticalCenter: parent.verticalCenter
-                layer.enabled: false
-                layer.effect: ColorOverlay {
-                    source: serchImage
-                    color: "#2a1a22"
-                }
-                MouseArea {
-                    anchors.fill: serchImage
-                    hoverEnabled: true
-                    onEntered: {
-                        serchImage.layer.enabled = true
-                    }
-                    onExited: {
-                        serchImage.layer.enabled = false
-                    }
-                    onClicked: {
-                        var kw = searchTextField.text.trim()
-                        if (kw.length > 0)
-                            root.searchTriggered(kw)
-                    }
-                }
-            }
-            TextField {
-                id: searchTextField
-                anchors.left: serchImage.right
-                anchors.leftMargin: 5
-                anchors.right: parent.right
-                anchors.rightMargin: 5
-                anchors.top: parent.top
-                anchors.topMargin: 2
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 2
-
-                placeholderText: qsTranslate("Oran7Ui", "网易云音乐")
-                placeholderTextColor: "#98989b"
-                // 内框是浅色渐变(#fef2e8)，深色文字/光标才可见（原 white 在浅底上不可见）
-                color: "#2a1a22"
-                maximumLength: 24
-                font.pixelSize: 14
-                font.family: (typeof Oran7UiPreferences !== "undefined" ? Oran7UiPreferences.font : Qt.application.font).family
-
-                verticalAlignment: TextInput.AlignVCenter
-                background: Rectangle {
-                    color: "transparent"
-                    border.color: "transparent"
-                }
-
-                // 聚焦时向全局焦点管理器登记（与 Oran7MusicPlaylistView.searchRect 同机制）
-                onFocusChanged: {
-                    if (searchTextField.focus)
-                        BasicConfig.newTextAreaFocused(searchTextField);
-                }
-
-                // 回车触发搜索
-                onAccepted: {
-                    var kw = searchTextField.text.trim()
-                    if (kw.length > 0){
-                        root.searchTriggered(kw)
-                        if (searchTextField.focus === true)
-                            searchTextField.focus = false;
-                    }
-                }
-            }
-            // 点击页面其它处时收起搜索框焦点（与 Oran7MusicPlaylistView.searchRect 同机制）
-            Connections {
-                target: BasicConfig
-                function onClickedOutside() {
-                    if (searchTextField.focus === true)
-                        searchTextField.focus = false;
-                }
-            }
+        accountControl: Oran7NetEaseLoginButton {
+            objectName: "neteaseMusicAccountButton"
+            onLoginClicked: netEaseLoginPopup.open()
         }
     }
 
-    // 网易云登录按钮（搜索框右侧）：头像圆圈 + 登录状态文案
-    Oran7NetEaseLoginButton {
-        id: netEaseLoginButton
-        height: 38
-        anchors.left: searchRectangleBorder.right
-        anchors.leftMargin: 8
-        anchors.verticalCenter: searchRectangleBorder.verticalCenter
-        // 登录：点按钮弹出登录弹窗（网页登录为主，二维码因 8821 风控拦截已停用为主入口）
-        onLoginClicked: netEaseLoginPopup.open()
-    }
     // 网易云网页登录弹窗
     Oran7NetEaseLoginPopup {
         id: netEaseLoginPopup
-    }
-
-    // 自动重新登录：外部（网络监测器 Cookie 失效）请求打开登录弹窗
-    Connections {
-        target: BasicConfig
-        function onOpenNeteaseLoginPopup() {
-            if (BasicConfig.pendingNeteaseLoginPopup) {
-                BasicConfig.pendingNeteaseLoginPopup = false;
-                netEaseLoginPopup.open();
-            }
-        }
+        objectName: "neteaseMusicLoginPopup"
     }
 
     Oran7MusicPlaylistView {
         id: searchMuscStack_playlistView
+        entryPageActive: root.isActive
         objectName: "cloudMusicPlaylist"
-        anchors.top: searchRectangleBorder.bottom
+        bottomOverlayInset: root.bottomOverlayInset
+        anchors.top: searchTopBar.bottom
         anchors.topMargin: 7
         anchors.left: root.left
         anchors.right: root.right
-        anchors.bottom: root.bottom
+        anchors.bottom: statusRow.top
+        anchors.bottomMargin: 3
 
         leftMargin: 33
+        backdropBlurRequested: loginHint.blurRequested
 
         enableListBlurEffect: false
-        blurSource: root.mainWindow ? root.mainWindow.__Oran7WindowBackGround__ : null
 
         showLoveButton: true        // 搜索列表显示「喜欢」列与心形收藏按钮
         showIntegrateButton: true // 同时显示「整合」列与每行整合按钮（同步到"我整合的音乐"合集）
@@ -386,15 +201,9 @@ Item {
 
 
         //初始化属性
-        titleModel: [qsTranslate("Oran7Ui", "我喜欢的音乐"), qsTranslate("Oran7Ui", "搜索结果"), qsTranslate("Oran7Ui", "推荐队列")]
+        titleModel: [qsTranslate("Oran7Ui", "我喜欢的音乐"), qsTranslate("Oran7Ui", "搜索结果")]
         // 页面数据源：0=云端"我喜欢的音乐"模型，1=搜索结果缓存模型。
-        pageListModels: [BasicConfig.neteaseLikedListModel, searchCacheListModel, Client.tracks.recommendations]
-        allowDragReorder: currentPageIndex !== root.recommendationPageIndex
-        // 空列表占位提示（逐页对齐）：搜索结果页为空时显示引导大字，网易云喜欢页不显示
-        pageEmptyHintTexts: ["", "", Client.musicQueue.recommendationError
-            ? qsTranslate("Oran7Ui", Client.musicQueue.recommendationError)
-            : Client.musicQueue.recommendationBusy ? qsTranslate("Oran7Ui", "正在加载推荐…")
-            : qsTranslate("Oran7Ui", "从底部网易云推荐菜单开始播放")]
+        pageListModels: [BasicConfig.neteaseLikedListModel, searchCacheListModel]
 
         // ------------- innder signals -------------
         onItemDoubleClicked: function (index) {
@@ -482,6 +291,34 @@ Item {
 
     }
 
+    Oran7PlaylistEmptyCard {
+        id: loginHint
+        playlist: searchMuscStack_playlistView
+        cardObjectName: "neteaseMusicLoginHint"
+        loginObjectName: "neteaseMusicEmptyLogin"
+        iconGlyph: Oran7NetEaseMusicGlyph {}
+        accentColor: "#fc3d49"
+        visible: !NcmSession.isLoggedIn && playlist.currentPageIndex === root.likedPageIndex && !playlist.isMultiSelected
+        showLogin: true
+        title: qsTranslate("Oran7Ui", "登录后查看喜欢的音乐")
+        loginText: qsTranslate("Oran7Ui", "网易云音乐登录")
+        onLoginRequested: root.openLogin()
+    }
+
+    Oran7MusicListStatusBar {
+        id: statusRow
+        statusObjectName: "neteaseMusicPageStatus"
+        refreshObjectName: "neteaseMusicRefreshButton"
+        loggedIn: NcmSession.isLoggedIn
+        statusText: !loggedIn ? qsTranslate("Oran7Ui", "登录后自动同步云端数据")
+            : BasicConfig.neteaseLikedFetching ? qsTranslate("Oran7Ui", "正在加载喜欢的音乐…")
+            : Client.cloudMusic.likedLoadFailed ? qsTranslate("Oran7Ui", "喜欢的音乐加载失败，请点击刷新重试")
+            : qsTranslate("Oran7Ui", "已登录：") + NcmSession.userName
+        refreshEnabled: loggedIn && !BasicConfig.neteaseLikedFetching
+            && searchMuscStack_playlistView.currentPageIndex === root.likedPageIndex
+        onRefreshRequested: BasicConfig.fetchNeteaseLikedSongs(true)
+    }
+
     // 搜索结果的加载统一走 root.runSearch → Oran7AsyncManager("musicSearch")，
     // 搜索请求的代际与批量结果处理仍由本页维护。
     // 四个信号处理已并入 runSearch 的完成/失败回调（见上文）。
@@ -510,25 +347,21 @@ Item {
         }
     }
     // ------------- 云端"我喜欢的音乐"拉取完成定位（原 NcmPlaylistApi.onLikedSongsFinished） -------------
-    function onLikedSongsFinishedAsync(count) {
-        if (count > 0)
-            searchMuscStack_playlistView.animateItemsFromIndex(0);
+    function onLikedSongsFinishedAsync() {
         // 拉取完成后刷新搜索结果列表喜欢状态（按全局网易云集合）
         // 定位当前播放歌曲
         var idx = searchMuscStack_playlistView.indexForCurrentPlaying();
         searchMuscStack_playlistView.curSelectingIndex = idx;
         searchMuscStack_playlistView.curPlayingIndex = BasicConfig.isPlaying ? idx : -1;
-        // 列表加载完成后再滚动定位（拉取是异步的，进入页签时列表可能还是空的）
-        if (searchMuscStack_playlistView.currentPageIndex === root.likedPageIndex)
-            searchMuscStack_playlistView.scrollToCurrentIndex();
+        // 由列表在模型交接时定位歌曲，原模型原地刷新时保留用户的滚动位置。
     }
 
     // 云端"我喜欢的音乐"拉取统一走 Client.cloudMusic 的收藏缓存服务，
     // 完成信号转发到上面的定位函数（启动预拉取 + 本页进入拉取共用）
     Connections {
         target: BasicConfig
-        function onNeteaseLikedFetchFinished(count) {
-            root.onLikedSongsFinishedAsync(count);
+        function onNeteaseLikedFetchFinished() {
+            root.onLikedSongsFinishedAsync();
         }
     }
 

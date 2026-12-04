@@ -5,7 +5,12 @@
 
 // 配置快照是值对象；默认值只来自 default.json，不在各调用点重复定义。
 struct Oran7WindowConfig { int width{}, height{}, x{}, y{}; bool maximized{}; };
-struct Oran7AppearanceConfig { QString themeProfile, language, fontFamily; int fontPixelSize{}; };
+struct Oran7AppearanceConfig {
+    QString themeProfile, language, fontFamily;
+    int fontPixelSize{};
+    int musicBottomDock{};
+    bool musicBottomPinned{};
+};
 struct Oran7GeneralConfig { bool developerMode{}; };
 struct Oran7PlayerConfig { int volume{}; bool roamFilterLiked{}; };
 struct Oran7ScreenCaptureConfig { int outputIndex{}, fps{}; bool drawMouse{}, debugLog{}; };

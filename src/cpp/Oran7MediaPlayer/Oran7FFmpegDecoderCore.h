@@ -38,7 +38,7 @@ private:
     AVCodecContext *avctx_ = nullptr;        // 解码器上下文
     AVPacket pkt_{};                        // AVERROR(EAGAIN) 缓存包
     int      pkt_serial_ = -1;           // 取出的队头数据包序列号,在/*阻塞式读取packet*/时获取到
-    int      finished_;                      // =0，解码器处于工作状态；=非0，解码器处于空闲状态
+    std::atomic<int> finished_{-1};           // 已排空解码器的播放序列
     std::thread *decoder_thread_ = nullptr;
 
     int      packet_pending_ = 0;  // 用在解码线程缓存包packet的标志

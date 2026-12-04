@@ -274,6 +274,9 @@ int Oran7MediaPlayer::oran7mp_get_msg(AVMessage *msg, int block)
             seek_req = 0;
             seek_msec = 0;
             break;
+        case FFP_MSG_BUFFERING_START:
+        case FFP_MSG_BUFFERING_END:
+            break;
         default:
             INFO_LOG<< "Oran7MediaPlayer Get message of Unkonwn message of default " << msg->value;
             break;

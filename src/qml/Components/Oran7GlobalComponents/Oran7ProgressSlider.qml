@@ -33,11 +33,17 @@ Rectangle{
      signal positionChanged()
     signal seekCommitted(int seconds)
     property bool autoSeek: true
+    property bool useNormalizedProgress: false
 
     //========
 
     property int progressHandleWidth: 12
     property color progressHandleColor: "white"
+    property color trackColor: Oran7Theme.Oran7ProgressSlider.trackColor ?? "gray"
+    property real trackOpacity: Oran7Theme.Oran7ProgressSlider.trackOpacity ?? 0.3
+    property color trackBorderColor: "transparent"
+    property real trackBorderWidth: 0
+    readonly property bool hovered: progressRectanleMouseArea.containsMouse
 
     property real visibleProgressX: 0.0
     Behavior on visibleProgressX{
@@ -56,6 +62,13 @@ Rectangle{
     property string visibleColor:root.sliderColor_themeItems[root.sliderColor_themeIndex].default_Color
 
     property real ratio: 0
+    property real displayedRatio: Math.max(0, Math.min(1, ratio))
+    Behavior on displayedRatio {
+        enabled: root.useNormalizedProgress && !root.isPressed
+        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+    }
+    readonly property real fillWidth: useNormalizedProgress ? width * displayedRatio
+        : Math.max(0, Math.min(width, visibleProgressX))
     property int allSecondTime:0          //单位s
     property int nowSecondTime: 0     //单位s
 
@@ -71,8 +84,12 @@ Rectangle{
     property bool isInOutSide: true
     function updateFromMouse(mouseX) {
         var position = Math.max(0, Math.min(root.width, mouseX))
-        root.progressHandleX = position - root.progressHandleWidth / 2
-        root.visibleProgressX = position
+        if (root.useNormalizedProgress) {
+            root.ratio = root.width > 0 ? position / root.width : 0
+        } else {
+            root.progressHandleX = position - root.progressHandleWidth / 2
+            root.visibleProgressX = position
+        }
         root.nowSecondTime = root.width > 0 ? root.allSecondTime * position / root.width : 0
     }
 
@@ -91,36 +108,47 @@ Rectangle{
             color: root.progressHandleColor
             visible: false
             anchors.verticalCenter: parent.verticalCenter
-            x:root.progressHandleX
+            x: root.useNormalizedProgress ? root.fillWidth - width / 2 : root.progressHandleX
             z:visiableRectangle.z + 1
         }
         background:Rectangle{
             id:progressBackgroundRectangle
             anchors.fill: parent
             radius:parent.height/2
-            color: Oran7Theme.Oran7ProgressSlider.trackColor ?? "gray"
-            opacity: Oran7Theme.Oran7ProgressSlider.trackOpacity ?? 0.3
+            color: root.trackColor
+            opacity: root.trackOpacity
+            border.color: root.trackBorderColor
+            border.width: root.trackBorderWidth
             clip: true
         }
         Oran7GradientMask{
             id:trakGradientMaskArea
-            gradientMaskEnabled: root.visibleProgresTrack_GradientMaskEnabeld
+            // 进度色带直接绘制渐变，持续缩放时无需重建遮罩纹理。
+            gradientMaskEnabled: false
             gradientColorIndex:root.visibleProgresTrack_GradientMaskColorIndex
             dynamicGradient: root.visibleProgressTrack_DynamicGradientMaskEnabled
             transitionDuration:root.visibleProgressTrack_DrnamicGradientMask_transitionDuration
             height:progressBackgroundRectangle.height
-            width: root.visibleProgressX
+            width: root.fillWidth
             anchors.left: progressBackgroundRectangle.left
             anchors.top: progressBackgroundRectangle.top
             Rectangle{
                 id:visiableRectangle
                 height:parent.height
-                width: root.visibleProgressX
+                width: root.fillWidth
                 anchors.left: parent.left
                 anchors.top: parent.top
                 color: root.visibleColor
-                radius: width/2
+                radius: height / 2
+                gradient: root.visibleProgresTrack_GradientMaskEnabeld ? progressGradient : null
             }
+        }
+        Gradient {
+            id: progressGradient
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: trakGradientMaskArea.beginColor }
+            GradientStop { position: 0.5; color: trakGradientMaskArea.middleColor }
+            GradientStop { position: 1; color: trakGradientMaskArea.endColor }
         }
     }
     MouseArea{

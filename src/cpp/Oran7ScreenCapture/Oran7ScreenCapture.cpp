@@ -15,6 +15,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QImageReader>
+#include <QJsonValue>
 #include <QUrl>
 #include <cstring>
 #include <set>
@@ -235,6 +236,7 @@ void Oran7ScreenCaptureController::shutdown()
     m_flushingShutdownSettings = true;
     emit settingsFlushRequested(); // 配置接口此时仍可用；先落盘，再冻结/停止输出。
     m_shuttingDown = true;
+    cancelPendingOutputs();
     updateAudioMeterPolling();
     m_reapTimer.stop();
     m_previewRequested = false;
@@ -271,8 +273,8 @@ void Oran7ScreenCaptureController::shutdown()
  * @note 必须从「抓屏 D3D11 设备所属 adapter」枚举：ddagrab 的 output_idx 就是它内部
  *       那次 EnumOutputs(i) 的 i。用 QScreen / EnumAdapters 自己另起一套坐标系，
  *       在多显卡机器上会和 ddagrab 实际看到的输出对不上。
- * @note 这里创建的 hw device 与 Oran7DesktopCaptureWorker::initGraph() 同参（adapter 传 nullptr），
- *       保证枚举的就是抓屏将要用的那块设备。
+ * @note 默认 D3D11 硬件设备使用 DXGI 第0个 adapter。直接枚举同一 adapter，
+ *       不为显示器列表临时创建 D3D11 设备/FFmpeg 硬件上下文。
  */
 // 以 GDI 设备名关联 Windows 显示路径与 DXGI 输出，不能按两套枚举的顺序对齐。
 static QHash<QString, QPair<QString, QString>> captureMonitorNames()
@@ -329,26 +331,12 @@ static QVector<CaptureOutputInfo> enumerateCaptureOutputs(QString* err = nullptr
 {
     QVector<CaptureOutputInfo> list;
 #ifdef _WIN32
-    AVBufferRef* hwdev = nullptr;
-    const int ret = av_hwdevice_ctx_create(&hwdev, AV_HWDEVICE_TYPE_D3D11VA, nullptr, nullptr, 0);
-    if (ret < 0)
-    {
-        if (err)
-            *err = "av_hwdevice_ctx_create failed: " + ffErrStr(ret);
-        return list;
-    }
-
-    auto* hw = reinterpret_cast<AVHWDeviceContext*>(hwdev->data);
-    auto* d3d11 = reinterpret_cast<AVD3D11VADeviceContext*>(hw->hwctx);
-
-    ComPtr<IDXGIDevice> dxgiDev;
+    ComPtr<IDXGIFactory1> factory;
     ComPtr<IDXGIAdapter> adapter;
-    if (!d3d11->device || FAILED(d3d11->device->QueryInterface(IID_PPV_ARGS(&dxgiDev))) ||
-        FAILED(dxgiDev->GetAdapter(&adapter)))
+    if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) || FAILED(factory->EnumAdapters(0, &adapter)))
     {
         if (err)
             *err = "query IDXGIAdapter failed";
-        av_buffer_unref(&hwdev);
         return list;
     }
 
@@ -382,7 +370,6 @@ static QVector<CaptureOutputInfo> enumerateCaptureOutputs(QString* err = nullptr
         list.push_back(info);
     }
 
-    av_buffer_unref(&hwdev);
 #else
     if (err)
         *err = "screen capture is Windows only";
@@ -424,7 +411,7 @@ QVariantMap Oran7ScreenCaptureController::captureSettings() const
 }
 bool Oran7ScreenCaptureController::recordingBusy() const
 {
-    return m_recording->busy();
+    return m_recordingStartPending || m_recording->busy();
 }
 void Oran7ScreenCaptureController::setDebugLog(bool on)
 {
@@ -535,12 +522,25 @@ QVariantMap Oran7ScreenCaptureController::applyCaptureSettings(int outputIndex, 
     const quint64 id = ++m_requestCounter;
     const bool unchanged = m_capSettings.outputIndex == outputIndex && m_capSettings.fps == fps &&
                            m_capSettings.drawMouse == drawMouse && m_captureDeviceName == target.deviceName;
-    if (!m_item || (unchanged && m_previewState == Oran7PreviewState::Running && !m_pendingCapture))
+    if (captureFreeScene() || !m_item || (unchanged && m_previewState == Oran7PreviewState::Running && !m_pendingCapture))
     {
         QString error;
         if (!saveCaptureSettings(target, &error))
             return rejected(error);
-        if (m_previewState == Oran7PreviewState::Running)
+        if (captureFreeScene())
+        {
+            // 空场景或纯图片预览只保存下次采集的参数，不能为验证首帧而创建设备。
+            // 旧会话可能仍在异步退出；作废旧通知，避免它覆盖刚保存的设置。
+            m_restoreTarget.reset();
+            m_lastUsableTarget.reset();
+            m_previewError.clear();
+            m_recoveryAttempts = 0;
+            m_recoveryTimer.stop();
+            m_retryDelay = false;
+            teardownWorker();
+            schedulePreview();
+        }
+        else if (m_previewState == Oran7PreviewState::Running)
             m_lastUsableTarget = target; // 热更新日志参数也属于最新已提交配置。
         cancelPending(QStringLiteral("参数已被较新的设置替代"), true);
         emit captureSettingsChanged();
@@ -594,6 +594,7 @@ void Oran7ScreenCaptureController::rollbackCaptureSettings(const QString& reason
 }
 void Oran7ScreenCaptureController::failCapture(const QString& reason)
 {
+    cancelPendingOutputs();
     m_previewRequested = false;
     m_restoreTarget.reset();
     m_previewError = reason;
@@ -611,12 +612,12 @@ void Oran7ScreenCaptureController::recoverCapture(const QString& reason)
         return;
     m_previewError = reason;
     emit previewStateChanged();
-    if (recordingBusy())
+    if (m_recording->busy())
     {
         stopRecording();
         emit errorOccurred(QStringLiteral("显示模式变化，已停止录制并保存已有内容，正在恢复预览"));
     }
-    if (liveBusy())
+    if (m_live->busy())
     {
         stopLive();
         emit errorOccurred(QStringLiteral("采集画面发生变化，直播已停止，请重新开始推流"));
@@ -657,7 +658,7 @@ void Oran7ScreenCaptureController::setD3D11Device(ID3D11Device* device)
 
 bool Oran7ScreenCaptureController::startRecording()
 {
-    if (m_shuttingDown || recordingBusy() || m_pendingCapture || previewBusy())
+    if (m_shuttingDown || recordingBusy() || m_pendingCapture || (previewBusy() && !captureFreeScene()))
         return false;
     const auto snapshot = Oran7AppConfigManager::ins().snapshot();
     auto options = snapshot.recording;
@@ -668,7 +669,15 @@ bool Oran7ScreenCaptureController::startRecording()
         return false;
     }
     if (m_previewState != Oran7PreviewState::Running || !m_feed)
-        return false;
+    {
+        if (!captureFreeScene() || !m_previewRequested || !m_item)
+            return false;
+        // 空画布/图片预览不占采集设备；输出请求按需唤醒合成时钟，首帧后创建编码器。
+        m_recordingStartPending = true;
+        emit recordingStateChanged();
+        schedulePreview();
+        return true;
+    }
     if (options.mode == 0) {
         options.audioEnabled = snapshot.live.audioEnabled;
         m_recordingAudioControl = m_audioCaptureControl;
@@ -683,6 +692,12 @@ bool Oran7ScreenCaptureController::startRecording()
 }
 void Oran7ScreenCaptureController::stopRecording()
 {
+    if (m_recordingStartPending)
+    {
+        m_recordingStartPending = false;
+        emit recordingStateChanged();
+        schedulePreview();
+    }
     m_recording->stop();
 }
 bool Oran7ScreenCaptureController::isRecording() const
@@ -691,6 +706,8 @@ bool Oran7ScreenCaptureController::isRecording() const
 }
 QString Oran7ScreenCaptureController::recordingStateName() const
 {
+    if (m_recordingStartPending)
+        return QStringLiteral("Preparing");
     return QString::fromLatin1(
         QMetaEnum::fromType<Oran7RecordingSession::Oran7RecordingState>().valueToKey(int(m_recording->state())));
 }
@@ -748,9 +765,46 @@ void Oran7ScreenCaptureController::schedulePreview()
                            drivePreview();
                        });
 }
+bool Oran7ScreenCaptureController::captureFreeScene() const
+{
+    return m_sceneConfigured && !m_sceneSources->hasActiveCaptureLayers();
+}
+
 void Oran7ScreenCaptureController::drivePreview()
 {
-    if (m_shuttingDown || m_thread)
+    if (m_shuttingDown)
+        return;
+    // 图片由 QML Image 使用 Qt 已有设备显示，无需启动主显示器采集。
+    // 输出准备/运行/收尾仍保留原有合成时钟，最后一路输出结束后再退役。
+    if (captureFreeScene() && !recordingBusy() && !liveBusy() && m_previewRequested)
+    {
+        cancelPending(QStringLiteral("场景已切换，参数应用已取消"));
+        m_recoveryTimer.stop();
+        m_retryDelay = false;
+        m_restoreTarget.reset();
+        if (m_thread)
+        {
+            if (m_control && !m_control->stopRequested.load())
+                teardownWorker();
+            return;
+        }
+        if (m_item)
+            m_item->renderBlackFrame();
+        m_sceneSources->stop();
+        m_previewError.clear();
+        const auto state = emptyScene() ? Oran7PreviewState::Idle : Oran7PreviewState::Running;
+        const bool changed = m_previewState != state;
+        setPreviewState(state);
+        if (changed)
+        {
+            if (state == Oran7PreviewState::Running)
+                emit started();
+            else
+                emit stopped();
+        }
+        return;
+    }
+    if (m_thread)
         return;
     if (!m_previewRequested)
     {
@@ -762,7 +816,7 @@ void Oran7ScreenCaptureController::drivePreview()
             emit stopped();
         return;
     }
-    if (recordingBusy() || liveBusy())
+    if (m_recording->busy() || m_live->busy())
     {
         setPreviewState(Oran7PreviewState::Stopping);
         return;
@@ -860,6 +914,11 @@ QVariantMap Oran7ScreenCaptureController::restoreSceneSource(const QVariantMap& 
 {
     if (m_shuttingDown)
         return {};
+    const auto rate = QJsonValue::fromVariant(source.value("captureFps", 0));
+    const double value = rate.toDouble(-1);
+    if (!rate.isDouble() || !std::isfinite(value) || value < 0 || value > 240 || value != std::floor(value))
+        return {};
+    const int captureFps = int(value);
     const auto kind = source.value("kind").toString();
     if (kind == "image")
     {
@@ -875,7 +934,7 @@ QVariantMap Oran7ScreenCaptureController::restoreSceneSource(const QVariantMap& 
         const auto target = oran7FindCaptureWindow(token.isEmpty() ? oran7MatchCaptureWindow(source, oran7CaptureWindows()) : token);
         if (!token.isEmpty() && !target.window)
             return {};
-        return {{"id", m_sceneSources->addSavedWindowLayer(source, target)},
+        return {{"id", m_sceneSources->addSavedWindowLayer(source, target, captureFps)},
                 {"error", target.window ? QString() : QStringLiteral("等待窗口重新打开")}};
     }
     if (kind != "display")
@@ -891,10 +950,16 @@ QVariantMap Oran7ScreenCaptureController::restoreSceneSource(const QVariantMap& 
             continue;
         const auto match = path.isEmpty() ? options.value("deviceName").toString() : options.value("monitorPath").toString();
         if (match.compare(path.isEmpty() ? device : path, Qt::CaseInsensitive) == 0)
-            return {{"id", m_sceneSources->addLayer(options.value("deviceName").toString(), options.value("outputIndex").toInt())}};
+            return {{"id", m_sceneSources->addLayer(options.value("deviceName").toString(), options.value("outputIndex").toInt(), captureFps)}};
     }
-    return {{"id", m_sceneSources->addLayer(QStringLiteral("missing-display:") + (path.isEmpty() ? device : path), -1)},
+    return {{"id", m_sceneSources->addLayer(QStringLiteral("missing-display:") + (path.isEmpty() ? device : path), -1,
+                                            captureFps)},
             {"error", QStringLiteral("显示器已断开")}};
+}
+
+bool Oran7ScreenCaptureController::setSceneSourceFrameRate(int layerId, int captureFps)
+{
+    return !m_shuttingDown && m_sceneSources->setLayerFrameRate(layerId, captureFps);
 }
 
 QVariantMap Oran7ScreenCaptureController::loadSceneLibrary()
@@ -910,7 +975,17 @@ QVariantMap Oran7ScreenCaptureController::saveSceneLibrary(const QVariantMap& li
     return m_sceneStore ? m_sceneStore->save(library) : QVariantMap{{"ok", false}, {"message", QStringLiteral("场景文件不可写")}};
 }
 
-void Oran7ScreenCaptureController::removeSceneLayer(int layerId) { m_sceneSources->removeLayer(layerId); }
+void Oran7ScreenCaptureController::removeSceneLayer(int layerId)
+{
+    m_sceneSources->removeLayer(layerId);
+    // 主预览项是 primaryPreview 的 0 号消费者，会保留最后一帧的共享纹理；
+    // 没有采集源层时主动清屏，释放纹理引用的采集 D3D11 设备。
+    if (m_item && !m_sceneSources->hasSourceLayers())
+    {
+        m_item->renderBlackFrame();
+        INFO_LOG << "[CaptureDiag] last source layer removed, preview frame cleared.";
+    }
+}
 
 QObject* Oran7ScreenCaptureController::attachSceneLayer(int layerId, QQuickItem* host)
 {
@@ -936,7 +1011,14 @@ void Oran7ScreenCaptureController::setSceneLayers(const QVariantList& layers)
         result.emplace_back(id, *composition);
     }
     if (ids.count(0))
+    {
+        m_sceneConfigured = true;
+        m_sceneHasContent = std::any_of(result.begin(), result.end(), [](const auto& layer) {
+            return !layer.second.removed;
+        });
         m_sceneSources->setCompositions(std::move(result));
+        schedulePreview();
+    }
 }
 
 void Oran7ScreenCaptureController::startWorker(Oran7CaptureTarget target)
@@ -945,11 +1027,13 @@ void Oran7ScreenCaptureController::startWorker(Oran7CaptureTarget target)
     m_activeRequest = m_pendingCapture ? m_pendingCapture->id : 0;
     m_thread = std::make_unique<QThread>();
     const auto preview = m_sceneSources->primaryPreview();
-    preview->setConsumer(0, m_item->frameSubmitter());
+    preview->setConsumer(0, m_item->frameSubmitter(), m_activeTarget.settings.fps);
     auto* worker = new Oran7DesktopCaptureWorker([preview](AVFrame* frame) { preview->submit(frame); }, m_activeTarget.settings.outputIndex,
-                                                 m_activeTarget.settings.drawMouse, m_activeTarget.settings.fps);
+                                                 m_activeTarget.settings.drawMouse,
+                                                 m_sceneSources->primaryDesktopFps(m_activeTarget.settings.fps));
     worker->setDebugLog(m_activeTarget.debugLog);
     m_control = worker->control();
+    m_sceneSources->setPrimaryControl(m_control, m_activeTarget.settings.fps);
     m_feed = worker->recordingFeed();
     m_feed->setScene(m_sceneSources->scene());
     m_feed->setComposition(m_composition);
@@ -1035,6 +1119,12 @@ void Oran7ScreenCaptureController::confirmPreview(quint64 generation)
 {
     if (generation != m_workerGen || !m_previewRequested || m_previewState != Oran7PreviewState::Starting)
         return;
+    if (captureFreeScene() && !recordingBusy() && !liveBusy())
+    {
+        // 切入图片/空场景与首帧可能同时排队，不能确认或保存即将退役的采集会话。
+        schedulePreview();
+        return;
+    }
     m_startTimer.stop();
     QString error;
     const bool saved = saveCaptureSettings(m_activeTarget, &error);
@@ -1070,6 +1160,53 @@ void Oran7ScreenCaptureController::confirmPreview(quint64 generation)
         finishRequest(request->id, true, QStringLiteral("抓屏参数已应用"));
     if (generation == m_workerGen)
         emit started();
+    resumePendingOutputs();
+    schedulePreview();
+}
+
+void Oran7ScreenCaptureController::cancelPendingOutputs()
+{
+    if (m_recordingStartPending)
+    {
+        m_recordingStartPending = false;
+        emit recordingStateChanged();
+    }
+    if (m_liveStartPending)
+    {
+        m_liveStartPending = false;
+        emit liveChanged();
+    }
+}
+
+void Oran7ScreenCaptureController::resumePendingOutputs()
+{
+    if (m_shuttingDown || !m_previewRequested || m_previewState != Oran7PreviewState::Running)
+        return;
+    if (m_recordingStartPending)
+    {
+        m_recordingStartPending = false;
+        if (!startRecording())
+            emit errorOccurred(QStringLiteral("采集恢复后未能启动录制"));
+        emit recordingStateChanged();
+    }
+    if (m_liveStartPending)
+    {
+        m_liveStartPending = false;
+        if (!startLive())
+            emit errorOccurred(QStringLiteral("采集恢复后未能启动推流"));
+        emit liveChanged();
+    }
+}
+
+void Oran7ScreenCaptureController::stopLive()
+{
+    if (m_liveStartPending)
+    {
+        m_liveStartPending = false;
+        emit liveChanged();
+        schedulePreview();
+    }
+    m_live->stop();
 }
 
 QVariantMap Oran7ScreenCaptureController::liveSettings() const
@@ -1299,7 +1436,8 @@ QVariantMap Oran7ScreenCaptureController::applyLiveSettings(const QVariantMap& v
 bool Oran7ScreenCaptureController::startLive()
 {
     qInfo().noquote() << "[RTMP] 收到开始推流请求";
-    if (m_shuttingDown || (recordingBusy() && int(recordMode())!=0) || liveBusy() || previewBusy() || m_pendingCapture) {
+    if (m_shuttingDown || (recordingBusy() && int(recordMode())!=0) || liveBusy() ||
+        (previewBusy() && !captureFreeScene()) || m_pendingCapture) {
         const auto reason = QStringLiteral("请先停止录制或推流，再修改直播参数");
         qWarning().noquote() << "[RTMP] 请求被拒绝：" << reason;
         emit errorOccurred(reason);
@@ -1309,13 +1447,21 @@ bool Oran7ScreenCaptureController::startLive()
     auto error = Oran7LiveSession::validate(c, true);
     if (c.fps > m_capSettings.fps)
         error = QStringLiteral("采集帧率不能低于直播帧率");
-    if (m_previewState != Oran7PreviewState::Running || !m_feed)
+    const bool needsWake = m_previewState != Oran7PreviewState::Running || !m_feed;
+    if (needsWake && (!captureFreeScene() || !m_previewRequested || !m_item))
         error = QStringLiteral("请先启动并等待抓屏预览就绪");
     if (!error.isEmpty())
     {
         qWarning().noquote() << "[RTMP] 启动校验失败：" << error;
         emit errorOccurred(error);
         return false;
+    }
+    if (needsWake)
+    {
+        m_liveStartPending = true;
+        emit liveChanged();
+        schedulePreview();
+        return true;
     }
     qInfo() << "[RTMP] 开始准备媒体输出" << c.width << c.height << c.fps << c.bitrateKbps;
     return m_live->start(c, m_feed, prepareAudioCapture(), m_audioCaptureControl);

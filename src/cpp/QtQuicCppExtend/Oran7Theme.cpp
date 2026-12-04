@@ -180,6 +180,7 @@ void Oran7ThemePrivate::initializeComponentPropertyHash()
     GROUP(Oran7VideoPlayer);
     GROUP(Oran7ScreenCapture);
     GROUP(Oran7MusicLyricsIsland);
+    GROUP(Oran7CoverWall);
 #undef GROUP
 }
 

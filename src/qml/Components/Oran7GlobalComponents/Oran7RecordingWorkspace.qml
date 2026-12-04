@@ -907,7 +907,16 @@ Pane {
             readonly property var info: previewPanel.selectedSource
             readonly property var recipe: info?.recipe
             readonly property string kind: recipe?.kind || ""
-            readonly property bool interacting: sourceMonitor.popup.visible
+            readonly property int layerId: previewPanel.selectedLayerId
+            readonly property int captureFps: recipe?.captureFps || 0
+            property bool customRequested: false
+            readonly property bool customRate: customRequested || [0, 30, 60, 120].indexOf(captureFps) < 0
+            onLayerIdChanged: customRequested = false
+            readonly property bool interacting: sourceMonitor.popup.visible || sourceFps.popup.visible || sourceCustomFps.activeFocus
+            function applyFrameRate(fps) {
+                if (!previewPanel.setSourceFrameRate(layerId, fps))
+                    root.pageState.message = qsTranslate("Oran7Ui", "无法调整源的采集帧率")
+            }
             color: root.groupColor
             implicitHeight: sourceOptionRow.implicitHeight + 10
             RowLayout {
@@ -961,6 +970,39 @@ Pane {
                             root.pickSourceFile(previewPanel.selectedLayerId)
                         else
                             root.pickSourceWindow(previewPanel.selectedLayerId)
+                    }
+                }
+                Label {
+                    visible: options.kind !== "image"
+                    text: "FPS"; color: root.mutedTextColor
+                    font.family: root.fontFamily; font.pixelSize: root.captionPixelSize
+                }
+                Oran7Choice {
+                    id: sourceFps
+                    objectName: "recordingSourceFps"
+                    visible: options.kind !== "image"
+                    Layout.preferredWidth: Math.max(140, root.controlPixelSize * 10)
+                    Accessible.name: qsTranslate("Oran7Ui", "源采集帧率")
+                    model: [qsTranslate("Oran7Ui", "全局 • %1FPS").arg(root.pageState.captureSaved.fps || 60),
+                        "30 FPS", "60 FPS", "120 FPS", qsTranslate("Oran7Ui", "自定义")]
+                    selectedRow: options.customRate ? 4 : [0, 30, 60, 120].indexOf(options.captureFps)
+                    onActivated: index => {
+                        options.customRequested = index === 4
+                        if (index !== 4)
+                            options.applyFrameRate([0, 30, 60, 120][index])
+                    }
+                }
+                Oran7Input {
+                    id: sourceCustomFps
+                    objectName: "recordingSourceCustomFps"
+                    visible: options.kind !== "image" && options.customRate
+                    Layout.preferredWidth: 68
+                    text: String(options.captureFps || root.pageState.captureSaved.fps || 60)
+                    validator: IntValidator { bottom: 1; top: 240 }
+                    Accessible.name: qsTranslate("Oran7Ui", "源采集帧率")
+                    onCommitRequested: {
+                        if (acceptableInput)
+                            options.applyFrameRate(Number(text))
                     }
                 }
                 Oran7RecordingIcon {
@@ -1698,7 +1740,7 @@ Pane {
                                 title: qsTranslate("Oran7Ui", "采集设置")
                                 enabled: !root.pageState.busy
                                 opacity: enabled ? 1 : 0.5
-                                Oran7FieldLabel { text: qsTranslate("Oran7Ui", "采集帧率 · FPS") }
+                                Oran7FieldLabel { text: qsTranslate("Oran7Ui", "采集帧率 • FPS • 全局") }
                                 Oran7QuickChoices {
                                     objectName: "captureFpsChoices"
                                     options: ["30", "60", "120", qsTranslate("Oran7Ui", "自定义")]

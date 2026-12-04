@@ -127,6 +127,52 @@ bool Oran7UiPreferences::selectFont(const QString& family, int pixelSize)
     emit lastErrorChanged();
     return true;
 }
+int Oran7UiPreferences::musicBottomDock() const
+{
+    return m_config.snapshot().appearance.musicBottomDock;
+}
+bool Oran7UiPreferences::selectMusicBottomDock(int dock)
+{
+    if (dock < 0 || dock > 2)
+        return error(QStringLiteral("无效的播放控制栏停靠位"));
+    const auto previous = m_config.snapshot();
+    if (dock == previous.appearance.musicBottomDock)
+        return true;
+    auto next = previous;
+    next.appearance.musicBottomDock = dock;
+    m_config.updateConfig(next);
+    if (!m_config.saveConfig())
+    {
+        m_config.updateConfig(previous);
+        return error(QStringLiteral("播放控制栏停靠位保存失败"));
+    }
+    m_lastError.clear();
+    emit lastErrorChanged();
+    emit musicBottomDockChanged();
+    return true;
+}
+bool Oran7UiPreferences::musicBottomPinned() const
+{
+    return m_config.snapshot().appearance.musicBottomPinned;
+}
+bool Oran7UiPreferences::selectMusicBottomPinned(bool pinned)
+{
+    const auto previous = m_config.snapshot();
+    if (pinned == previous.appearance.musicBottomPinned)
+        return true;
+    auto next = previous;
+    next.appearance.musicBottomPinned = pinned;
+    m_config.updateConfig(next);
+    if (!m_config.saveConfig())
+    {
+        m_config.updateConfig(previous);
+        return error(QStringLiteral("播放控制栏钉选状态保存失败"));
+    }
+    m_lastError.clear();
+    emit lastErrorChanged();
+    emit musicBottomPinnedChanged();
+    return true;
+}
 QFont Oran7UiPreferences::font() const
 {
     return QGuiApplication::font();

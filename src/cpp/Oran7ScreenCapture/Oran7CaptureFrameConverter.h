@@ -8,6 +8,7 @@ extern "C"
 #include <libavutil/frame.h>
 }
 
+class Oran7CaptureDevice;
 // 单个采集线程独占的转换资源，不持 QObject、界面或编码器，不参与启停状态管理。
 class Oran7CaptureFrameConverter
 {
@@ -25,7 +26,9 @@ class Oran7CaptureFrameConverter
     };
     // FFmpeg 硬件下载与外部 BGRA 纹理回读共用转换链路；离线检查可替换下载边界。
     using FrameTransfer = int (*)(AVFrame*, const AVFrame*, int);
-    explicit Oran7CaptureFrameConverter(ID3D11Device* device, int fps, FrameTransfer download = nullptr);
+    // 窗口共享设备租约覆盖本转换器；仅 GPU 事务加锁，CPU 缩放和等待新帧不占共享上下文。
+    explicit Oran7CaptureFrameConverter(ID3D11Device* device, int fps, FrameTransfer download = nullptr,
+                                       std::shared_ptr<Oran7CaptureDevice> deviceLease = {});
     ~Oran7CaptureFrameConverter();
     Oran7CaptureFrameConverter(const Oran7CaptureFrameConverter&) = delete;
     Oran7CaptureFrameConverter& operator=(const Oran7CaptureFrameConverter&) = delete;

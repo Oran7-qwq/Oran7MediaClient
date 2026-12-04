@@ -1,5 +1,6 @@
 #pragma once
 #include "Oran7HdrCompositor.h"
+#include "Oran7DisplayColorQuery.h"
 #include <QObject>
 #include <QPointer>
 #include <QQuickWindow>
@@ -29,5 +30,7 @@ class Oran7HdrWindowOutput : public QObject, public QAbstractNativeEventFilter
     bool m_disableHdr = false;
     bool m_reconfigure = false;
     QTimer m_refresh;
+    Oran7DisplayColorQuery m_displayQuery;
+    bool m_forceDisplayRefresh = true;
     void refreshDisplay();
 };

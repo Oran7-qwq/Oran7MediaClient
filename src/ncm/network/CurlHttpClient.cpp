@@ -1,4 +1,5 @@
 #include "CurlHttpClient.h"
+#include "Oran7CurlTlsRetry.h"
 #include "Oran7GlobalHelper.h"
 #include <QDir>
 #include <QFile>
@@ -24,7 +25,7 @@ public:
             delete process;
         }
     }
-    void send(const NcmRequest& req);
+    void send(const NcmRequest& req, bool tlsRetry = false);
 signals:
     void requestFinished(quint64 requestId, const QString& tag, int httpStatus,
                          const QByteArray& body, const QString& setCookie);
@@ -67,7 +68,7 @@ void CurlHttpClient::send(const NcmRequest& req)
         if (!QThread::currentThread()->isInterruptionRequested()) worker->send(req);
     }, Qt::QueuedConnection);
 }
-void Oran7CurlHttpWorker::send(const NcmRequest& req)
+void Oran7CurlHttpWorker::send(const NcmRequest& req, bool tlsRetry)
 {
     if (m_curl.isEmpty()) {
         emit requestError(req.id, req.tag, QStringLiteral("未找到系统 curl.exe"));
@@ -88,8 +89,9 @@ void Oran7CurlHttpWorker::send(const NcmRequest& req)
             return;
         }
     }
-    QStringList args{"--http1.1", "--ssl-no-revoke", "--globoff", "-sS", "--max-time", "10",
+    QStringList args{"--http1.1", "--ssl-no-revoke", "--globoff", "-sS", "--max-time", tlsRetry ? "5" : "10",
         "--output", outPath, "--dump-header", hdrPath, "--write-out", "%{http_code}"};
+    if (tlsRetry) args << ncm::tls12Options();
     if (req.isPost) args << "-X" << "POST" << "--data-binary" << "@" + bodyPath;
     for (auto it = req.headers.cbegin(); it != req.headers.cend(); ++it)
         args << "-H" << QString::fromLatin1(it.key()) + ": " + QString::fromLatin1(it.value());
@@ -106,7 +108,7 @@ void Oran7CurlHttpWorker::send(const NcmRequest& req)
             emit requestError(id, tag, QStringLiteral("curl 进程启动失败"));
         });
     connect(process, &QProcess::finished, this,
-        [this, process, directory, completed, id = req.id, tag = req.tag, outPath, hdrPath]
+        [this, process, directory, completed, req, tlsRetry, outPath, hdrPath]
         (int exitCode, QProcess::ExitStatus status) {
             if (*completed) return;
             *completed = true;
@@ -114,8 +116,15 @@ void Oran7CurlHttpWorker::send(const NcmRequest& req)
             // stderr 可能包含请求 URL/凭据，不进入日志或向上层传播。
             process->readAllStandardError();
             process->deleteLater();
+            const auto id = req.id;
+            const auto& tag = req.tag;
             if (exitCode != 0 || status != QProcess::NormalExit) {
-                NETWORK_LOG << "Ncm HTTP request=" << id << "tag=" << tag << "exit=" << exitCode;
+                NETWORK_LOG << "Ncm HTTP request=" << id << "tag=" << tag << "exit=" << exitCode << "tlsRetry=" << tlsRetry;
+                if (!tlsRetry && status == QProcess::NormalExit && ncm::needsTlsRetry(req, exitCode, httpStatus)
+                    && !QThread::currentThread()->isInterruptionRequested()) {
+                    send(req, true);
+                    return;
+                }
                 emit requestError(id, tag, QStringLiteral("curl 请求失败（退出码 %1）").arg(exitCode));
                 return;
             }

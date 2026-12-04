@@ -172,6 +172,7 @@ int Oran7FFmpegDecoderCore::decode_packet_to_frame(AVFrame *frame)
                 // 1.3. 检查解码是否已经结束，解码结束返回0
                 if (ret == AVERROR_EOF)
                 {
+                    finished_ = pkt_serial_;
                     INFO_LOG<<"AVCodec be flushed inner buffers";
                     avcodec_flush_buffers(avctx_);
                     return 0;
@@ -202,7 +203,7 @@ int Oran7FFmpegDecoderCore::decode_packet_to_frame(AVFrame *frame)
             }
             if(queue_->serial != pkt_serial_)/*非相同序列号，丢包处理，后循环重新读取*/
             {
-                INFO_LOG<< "Discarded packet:queue_->serial:" << queue_->serial << ", pkt_serial_:" << pkt_serial_;
+                INFO_LOG<< "Discarded packet:queue_->serial:" << queue_->serial.load() << ", pkt_serial_:" << pkt_serial_;
                 av_packet_unref(&pkt);
             }
         }while(queue_->serial!=pkt_serial_);
@@ -210,7 +211,7 @@ int Oran7FFmpegDecoderCore::decode_packet_to_frame(AVFrame *frame)
         if(pkt.data==flush_pkt.data)
         {
             avcodec_flush_buffers(avctx_);//清空解码器缓存帧
-            finished_=0;                            //重置数据包packet解码完成
+            finished_ = -1;
             next_pts = start_pts;               // audio
             next_pts_tb = start_pts_tb;     // audio
         }
@@ -247,11 +248,8 @@ int Oran7FFmpegDecoderCore::get_video_frame(AVFrame *frame)
     try
     {
         // 获取解码后的视频帧
-        if ((ret = decode_packet_to_frame(frame)) < 0)
-        {
-            return -1;//返回-1------>退出解码线程
-        }
-        else
+        if ((ret = decode_packet_to_frame(frame)) <= 0)
+            return ret; // EOF 排空完成时没有视频帧可交给渲染。
         {
             // 缺省帧字段由流上下文补齐；保留逐帧 HDR 元数据及原始 10/12-bit 格式。
             if (frame->color_primaries == AVCOL_PRI_UNSPECIFIED)

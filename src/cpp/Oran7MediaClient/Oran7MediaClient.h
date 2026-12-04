@@ -9,6 +9,7 @@
 #include "qqmusic/Oran7QQMusicSession.h"
 #include "qqmusic/Oran7QQMusicService.h"
 #include <QObject>
+#include <QJsonArray>
 #include <QQuickItem>
 #include <QList>
 #include <QVariantMap>
@@ -104,7 +105,7 @@ public:
 
     // 原采集控制器句柄，保持 C++ 所有权；设置应用结果异步通知。
     Q_INVOKABLE QObject* screenCapture() const;
-    Q_INVOKABLE QVariantList screenCaptureMonitors() const;
+    Q_INVOKABLE QJsonArray screenCaptureMonitors() const;
     Q_INVOKABLE QVariantMap screenCaptureSettings() const;
     Q_INVOKABLE QVariantMap applyScreenCaptureSettings(int outputIndex, int fps,
                                                        bool drawMouse, bool debugLog);
@@ -136,7 +137,6 @@ signals:
 private:
     void initializeConnections();
     QString createAppDirectories();
-    void preparePlayingMedia(QString source, bool musicPlayback = true);
     void publishFocusedMusic(const Oran7Track& track);
     void refetchLastMediaDetail();
     void loadScreenCaptureSettings();
@@ -170,7 +170,7 @@ private:
     // 独占网络歌曲解析服务；不叠加 QObject parent。
     std::unique_ptr<Oran7NetworkSongResolver> m_networkResolver;
     void resetNetworkPlayRequest();
-    void startMusicPlayback(QString filePath);
+    void startMusicPlayback(QString source, const Oran7Track& track);
     void onPlaybackOpenFailed();
 
     std::unique_ptr<Oran7TrackLibrary> m_tracks;

@@ -1,6 +1,5 @@
 import QtQuick 2.15
 import QtQuick.Controls
-import Qt5Compat.GraphicalEffects
 import "../../Basic"
 import BilibiliAuth 1.0
 
@@ -29,29 +28,26 @@ Popup {
 
         // 右上角关闭按钮
         Image {
-            id: closeBtn
             source: "qrc:/image/close.png"
             scale: 1.5
             anchors.right: parent.right
             anchors.rightMargin: 30
             anchors.top: parent.top
             anchors.topMargin: 25
-            layer.enabled: false
-            layer.effect: ColorOverlay {
-                source: closeBtn
-                color: "white"
+            Rectangle {
+                anchors.centerIn: parent
+                width: parent.width + 6
+                height: parent.height + 6
+                radius: 5
+                z: -1
+                color: "#f4e1df"
+                visible: closeArea.containsMouse
             }
             MouseArea {
+                id: closeArea
                 anchors.fill: parent
                 hoverEnabled: true
-                onEntered: {
-                    closeBtn.layer.enabled = true
-                    cursorShape = Qt.PointingHandCursor
-                }
-                onExited: {
-                    closeBtn.layer.enabled = false
-                    cursorShape = Qt.ArrowCursor
-                }
+                cursorShape: Qt.PointingHandCursor
                 onClicked: {
                     bilibiliLoginPopup.close()
                 }

@@ -31,9 +31,7 @@
 namespace {
 bool sameMusicIdentity(const Oran7Track& first, const Oran7Track& second)
 {
-    if (first.songId > 0 || second.songId > 0)
-        return first.songId > 0 && first.songId == second.songId;
-    return first.path == second.path;
+    return first.playbackIdentity() == second.playbackIdentity();
 }
 
 } // namespace
@@ -111,8 +109,9 @@ Oran7MediaClient::Oran7MediaClient(const QString &host,quint16 port,QObject *par
             [](qint64 id, bool liked) { NcmSession::instance().playlistApi()->setLike(id, liked); }});
     m_musicQueue = std::make_unique<Oran7PlaybackViewModel>(*m_tracks, *m_playback, *m_cloudMusic);
     connect(m_qqMusicService.get(), &Oran7QQMusicService::urlReady, this, [this](const QString& path, const QString& url) {
-        if (!m_playbackController->isShuttingDown() && m_playback->currentTrack().path == path)
-            startMusicPlayback(url);
+        const auto track = m_playback->currentTrack();
+        if (!m_playbackController->isShuttingDown() && track.path == path)
+            startMusicPlayback(url, track);
     });
     connect(m_qqMusicService.get(), &Oran7QQMusicService::resolveFailed, this, [this](const QString& path, const QString& error) {
         if (m_playbackController->isShuttingDown() || m_playback->currentTrack().path != path) return;
@@ -268,7 +267,8 @@ void Oran7MediaClient::initializeConnections()
         });
     m_connections << connect(m_networkResolver.get(), &Oran7NetworkSongResolver::urlReady,
         this, [this](quint64 generation, const QString& url) {
-            if (!m_playbackController->isShuttingDown() && m_networkResolver->isCurrent(generation)) startMusicPlayback(url);
+            if (!m_playbackController->isShuttingDown() && m_networkResolver->isCurrent(generation))
+                startMusicPlayback(url, m_playback->currentTrack());
         });
     m_connections << connect(m_networkResolver.get(), &Oran7NetworkSongResolver::failed,
         this, [this](quint64 generation, qint64 songId, const QString& error) {
@@ -345,9 +345,11 @@ QObject* Oran7MediaClient::screenCapture() const
     return m_captureBridge->controller();
 }
 
-QVariantList Oran7MediaClient::screenCaptureMonitors() const
+QJsonArray Oran7MediaClient::screenCaptureMonitors() const
 {
-    return m_captureBridge->monitors();
+    // Qt 6.7.3 的 QVariantList 会在 QML 访问元素时转换，工作台首次创建时曾在该路径崩溃。
+    // QJsonArray 在调用边界转换为原生 JS 数组，显示器字段都是 JSON 值。
+    return QJsonArray::fromVariantList(m_captureBridge->monitors());
 }
 
 QVariantMap Oran7MediaClient::screenCaptureSettings() const
@@ -401,15 +403,19 @@ void Oran7MediaClient::playMusic(QString source)
 {
     if (source.isEmpty()) return;
     resetNetworkPlayRequest();
-    startMusicPlayback(source);
+    auto track = m_playback->currentTrack();
+    if (track.path != source) {
+        track = {};
+        track.path = source;
+    }
+    startMusicPlayback(std::move(source), track);
 }
 
-void Oran7MediaClient::startMusicPlayback(QString source)
+void Oran7MediaClient::startMusicPlayback(QString source, const Oran7Track& track)
 {
     if (source.isEmpty()) return;
-    m_configBinding->rememberMusicSource(m_playback->currentTrack().provider == "qqmusic"
-        ? m_playback->currentTrack().path : source, currentIsVip());
-    preparePlayingMedia(source);
+    m_configBinding->rememberMusicSource(track.provider == "qqmusic" ? track.path : source, track.isVip);
+    m_playbackController->prepare(std::move(source), true, track.playbackIdentity());
 }
 
 void Oran7MediaClient::playVideo(QString source)
@@ -417,12 +423,7 @@ void Oran7MediaClient::playVideo(QString source)
     if (source.isEmpty()) return;
     m_musicQueue->cancel(true);
     resetNetworkPlayRequest();
-    preparePlayingMedia(source, false);
-}
-
-void Oran7MediaClient::preparePlayingMedia(QString source, bool musicPlayback)
-{
-    m_playbackController->prepare(std::move(source), musicPlayback);
+    m_playbackController->prepare(std::move(source), false);
 }
 
 void Oran7MediaClient::validateLogin(QString username, QString password)
@@ -611,39 +612,45 @@ void Oran7MediaClient::resetNetworkPlayRequest()
 void Oran7MediaClient::playNetworkSong(qint64 songId, const QString& fallbackUrl, bool isVip)
 {
     if (m_playbackController->isShuttingDown()) return;
-    const auto track = m_playback->currentTrack();
-    if (track.provider == "qqmusic") {
-        if (m_playbackController->hasPlayer() && m_qqMusicService->matchesSource(track.path, m_playbackController->source())) {
-            m_playbackController->toggle(); return;
-        }
-        resetNetworkPlayRequest();
-        const auto revision = m_playback->trackRevision();
-        if (!m_playbackController->hasPlayer()) m_playback->beginOpening(track.path);
-        if (!m_playbackController->isShuttingDown() && m_playback->trackRevision() == revision)
-            m_qqMusicService->resolve(track);
+    auto track = m_playback->currentTrack();
+    const bool qqMusic = track.provider == "qqmusic";
+    const bool networkUrl = isNetworkUrl(fallbackUrl);
+    const qint64 legacySongId = !qqMusic && songId <= 0 && networkUrl
+        ? Oran7NetworkSongResolver::extractSongId(fallbackUrl) : 0;
+    if (!qqMusic) {
+        track.path = fallbackUrl;
+        track.songId = songId > 0 ? songId : qMax<qint64>(0, legacySongId);
+    }
+    // CDN 地址可能没有曲目 ID。使用播放器实例创建时绑定的曲目身份判断暂停。
+    const auto beforeToggle = m_networkResolver->generation();
+    if (m_playbackController->toggleMusicTrack(track.playbackIdentity())) {
+        if (!qqMusic && m_networkResolver->isCurrent(beforeToggle))
+            m_networkResolver->retainCurrentSong(track.songId);
         return;
     }
-    const bool hasPlayer = m_playbackController->hasPlayer();
-    const QString source = m_playbackController->source();
-    // QML 已选中目标歌，暂停判定继续使用播放器目标，不能比较 currentTrack。
-    const bool toggleCurrent = hasPlayer
-        && ((!fallbackUrl.isEmpty() && fallbackUrl == source)
-            || (songId > 0 && Oran7NetworkSongResolver::extractSongId(source) == songId));
-    if (toggleCurrent) {
-        m_networkResolver->retainCurrentSong(songId);
-        m_playbackController->toggle();
-        return;
-    }
-    // Opening 会同步通知 QML；先撤销旧请求，再检查是否被新的用户命令替代。
     resetNetworkPlayRequest();
     const quint64 networkGeneration = m_networkResolver->generation();
-    if (!hasPlayer) m_playback->beginOpening(fallbackUrl);
-    if (m_playbackController->isShuttingDown() || !m_networkResolver->isCurrent(networkGeneration)) return;
-    m_networkResolver->resolve(songId, fallbackUrl, isVip);
+    const quint64 trackRevision = m_playback->trackRevision();
+    const auto currentRequest = [this, networkGeneration, trackRevision] {
+        return !m_playbackController->isShuttingDown() && m_networkResolver->isCurrent(networkGeneration)
+            && m_playback->trackRevision() == trackRevision;
+    };
+    const bool waitsForNetwork = qqMusic
+        || (songId > 0 && isVip && (fallbackUrl.isEmpty() || networkUrl)) || legacySongId > 0;
+    if (waitsForNetwork) {
+        // 等待新地址时让旧实例失效，防止旧曲目的结束或错误通知推进新队列。
+        m_playbackController->stop();
+        if (!currentRequest()) return;
+    }
+    if (!m_playbackController->hasPlayer()) m_playback->beginOpening(fallbackUrl);
+    if (!currentRequest()) return;
+    if (qqMusic) m_qqMusicService->resolve(track);
+    else m_networkResolver->resolve(songId, fallbackUrl, isVip);
 }
 
 void Oran7MediaClient::onPlaybackOpenFailed()
 {
+    if (!m_playbackController->isMusicPlayback()) return;
     if (m_playback->currentTrack().provider == "qqmusic")
         m_qqMusicService->playbackOpenFailed(m_playback->currentTrack(), m_playbackController->source());
     else m_networkResolver->playbackOpenFailed(m_playbackController->source(), currentSongId());

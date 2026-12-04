@@ -10,6 +10,7 @@
 #include <QFile>
 #include <QFontDatabase>
 #include <QQuickItem>
+#include <QScopeGuard>
 #include <memory>
 #include <cstdio>
 #include <cstdlib>
@@ -58,6 +59,7 @@ int main(int argc, char** argv)
         std::unique_ptr<Oran7StartupCoordinator> startup;
         QQmlApplicationEngine engine;
         startup = std::make_unique<Oran7StartupCoordinator>(engine);
+        const auto releaseMainUi = qScopeGuard([&] { startup->releaseMainWindow(); });
         engine.rootContext()->setContextProperty("Oran7Startup", startup.get());
         int initialized = 0, restored = 0;
         auto request = options();
@@ -193,6 +195,18 @@ int main(int argc, char** argv)
         startup->start(request);
         check(initialized == 1 && restored == 1 && ready.size() == 1,
               "duplicate notifications/start cannot repeat handoff");
+        QPointer<QQuickWindow> releasedMain = startup->mainWindow();
+        bool liveContextAtDestruction = false;
+        QObject::connect(releasedMain, &QObject::destroyed, &engine, [&] {
+            liveContextAtDestruction = engine.rootContext()->isValid();
+        });
+        QSignalSpy quitOnRelease(startup.get(), &Oran7StartupCoordinator::quitRequested);
+        startup->releaseMainWindow();
+        startup->releaseMainWindow();
+        check(releasedMain.isNull() && !startup->mainWindow() && liveContextAtDestruction,
+              "manual main root is destroyed idempotently while its QML context is still alive");
+        check(!engine.incubationController() && startup->finished() && quitOnRelease.isEmpty(),
+              "releasing UI detaches its incubation controller without re-entering startup or requesting quit");
     }
     {
         std::unique_ptr<Oran7StartupCoordinator> startup;
@@ -288,6 +302,28 @@ int main(int argc, char** argv)
         QTest::qWait(400);
         check(!startup->finished() && (cancel ? startup->stage() == Stage::Cancelled : startup->failed()),
               "stopped fade cannot finish a failed or cancelled startup later");
+    }
+    {
+        std::unique_ptr<Oran7StartupCoordinator> startup;
+        QQmlApplicationEngine engine;
+        startup = std::make_unique<Oran7StartupCoordinator>(engine);
+        engine.rootContext()->setContextProperty("Oran7Startup", startup.get());
+        auto request = options();
+        request.mainUrl = QUrl::fromLocalFile(QStringLiteral(APP_ROOT) + "/tests/startup/AsyncMainWindow.qml");
+        request.restore = [&](QQuickWindow* window) {
+            check(engine.incubationController() == startup->splashWindow()->incubationController(),
+                  "the visible splash still drives nested asynchronous pages during restoration");
+            window->setProperty("restored", true);
+            return QString();
+        };
+        startup->start(request);
+        until([&] { return startup->finished() || startup->failed(); });
+        check(startup->finished() && startup->mainWindow()->property("startupPageReady").toBool(),
+              "nested asynchronous first page completes while the main window is transparent");
+        check(engine.incubationController() == startup->mainWindow()->incubationController(),
+              "incubation transfers to the main window only after visible handoff");
+        startup->mainWindow()->setProperty("runtimeRequested", true);
+        until([&] { return startup->mainWindow()->property("runtimeReady").toBool(); });
     }
     std::printf("PASS: %d startup checks; isolated software windows, no main application or user configuration.\n",
                 checks);

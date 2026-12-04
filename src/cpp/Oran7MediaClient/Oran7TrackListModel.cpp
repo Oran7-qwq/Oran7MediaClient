@@ -89,6 +89,38 @@ QVariantMap Oran7TrackListModel::get(int row) const
         result.insert(QString::fromUtf8(it.value()), data(index(row), it.key()));
     return result;
 }
+QString Oran7TrackListModel::coverAt(int row) const
+{
+    return row >= 0 && row < count() ? m_entries[row].track.cover : QString{};
+}
+QVariantMap Oran7TrackListModel::coverTrackAt(int row) const
+{
+    if (row < 0 || row >= count()) return {};
+    const auto& entry = m_entries[row];
+    const auto& track = entry.track;
+    return {{QStringLiteral("trackId"), entry.trackId},
+            {QStringLiteral("path"), track.path.isEmpty() ? entry.url : track.path},
+            {QStringLiteral("title"), track.title}, {QStringLiteral("artist"), track.artist},
+            {QStringLiteral("cover"), track.cover}, {QStringLiteral("provider"), track.provider},
+            {QStringLiteral("songId"), track.songId}};
+}
+QList<int> Oran7TrackListModel::distinctCoverRows(int first, int end, int limit) const
+{
+    first = qMax(0, first);
+    end = qMin(end, count());
+    if (first >= end || limit <= 0) return {};
+
+    QSet<QString> seen;
+    QList<int> rows;
+    rows.reserve(qMin(limit, end - first));
+    for (int row = first; row < end && rows.size() < limit; ++row) {
+        const auto& cover = m_entries[row].track.cover;
+        if (cover.isEmpty() || seen.contains(cover)) continue;
+        seen.insert(cover);
+        rows.append(row);
+    }
+    return rows;
+}
 QStringList Oran7TrackListModel::identityKeys(qint64 songId, const QString& url, const QString& path)
 {
     QStringList keys;
@@ -179,6 +211,30 @@ void Oran7TrackListModel::replaceTracks(const QVariantList& tracks)
         for (const auto& key : identities) keys.insert(key);
         entry->selected = selected.contains(entry->trackId);
         entries.append(std::move(*entry));
+    }
+    // 平台重新激活后的收藏刷新经常返回同一顺序，保留已有委托及其纹理。
+    bool sameOrder = entries.size() == m_entries.size();
+    for (int row = 0; sameOrder && row < entries.size(); ++row)
+        sameOrder = entries[row].trackId == m_entries[row].trackId;
+    if (sameOrder) {
+        QVector<int> changedRows;
+        for (int row = 0; row < entries.size(); ++row) {
+            auto& updated = entries[row];
+            const auto& previous = m_entries[row];
+            updated.liked = previous.liked;
+            updated.integrated = previous.integrated;
+            if (!(updated.track == previous.track) || updated.url != previous.url
+                || updated.source != previous.source || updated.durationMs != previous.durationMs
+                || updated.animationPending != previous.animationPending)
+                changedRows.append(row);
+        }
+        if (changedRows.isEmpty()) return;
+        m_entries = std::move(entries);
+        m_keys = std::move(keys);
+        for (int row : changedRows) emit dataChanged(index(row), index(row));
+        emit contentsChanged();
+        emit countChanged();
+        return;
     }
     beginResetModel();
     m_entries = std::move(entries);

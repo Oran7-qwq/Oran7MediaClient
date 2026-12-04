@@ -45,11 +45,15 @@ Oran7PlaybackViewModel::Oran7PlaybackViewModel(Oran7TrackLibrary& tracks,
         [this](quint64 request, const QVariantList& songs) {
             Oran7GuiOperationTimer timer("recommendation_commit");
             if (!m_enabled || !recommendationActive() || request != m_roamRequest) return;
+            const auto command = m_commandRevision;
             m_roamRequest = 0;
             m_recommendationError.clear();
             emit recommendationStatusChanged();
+            if (command != m_commandRevision) return;
+            const int remaining = kRoamPendingLimit - (m_roam.size() - m_roamHistoryEnd);
+            if (remaining <= 0) return;
             QVariantList accepted;
-            accepted.reserve(songs.size());
+            accepted.reserve(std::min(int(songs.size()), remaining));
             QSet<qint64> seen;
             for (const auto& song : m_roam) seen.insert(song.toMap().value("songId").toLongLong());
             seen.insert(m_playback.currentTrack().songId);
@@ -57,7 +61,7 @@ Oran7PlaybackViewModel::Oran7PlaybackViewModel(Oran7TrackLibrary& tracks,
                 const auto id = song.toMap().value("songId").toLongLong();
                 if (id > 0 && !seen.contains(id) && acceptsRoam(song)) {
                     accepted.append(song); seen.insert(id);
-                    if (accepted.size() >= 20) break;
+                    if (accepted.size() >= remaining) break;
                 }
             }
             if (accepted.isEmpty()) {
@@ -67,11 +71,11 @@ Oran7PlaybackViewModel::Oran7PlaybackViewModel(Oran7TrackLibrary& tracks,
                 return;
             }
             m_filteredBatches = 0;
-            const int keepFrom = std::max(0, m_roamIndex - 2);
-            m_roam = m_roam.mid(keepFrom); m_roamIndex -= keepFrom;
             m_roam.append(accepted);
-            m_tracks.replaceRecommendations(m_roam);
+            publishRoamWindow();
+            if (command != m_commandRevision) return;
             if (m_waiting) { m_waiting = false; nextRoam(); }
+            else if (m_roam.size() - m_roamHistoryEnd < kRoamRefillThreshold) requestRoam(false);
         });
     connect(&cloud, &Oran7CloudMusicService::roamFailed, this, [this](quint64 request) {
         if (request != m_roamRequest) return;
@@ -102,6 +106,7 @@ bool Oran7PlaybackViewModel::selectRecommendation(int mode)
     m_playback.setMode(mode);
     m_enabled = true; m_musicSuppressed = false; m_failures = 0;
     m_owner = "recommendation";
+    setModel(m_tracks.recommendations());
     emit ownerChanged();
     if (command != m_commandRevision) return false;
     emit musicActivated();
@@ -118,10 +123,18 @@ bool Oran7PlaybackViewModel::acceptsRoam(const QVariant& song) const
 void Oran7PlaybackViewModel::prunePendingRoam()
 {
     // 历史/当前曲目保留；只清理尚未消费的预缓存，不中断正在播放的歌。
-    auto kept = m_roam.mid(0, m_roamIndex);
-    for (int i = m_roamIndex; i < m_roam.size(); ++i)
+    auto kept = m_roam.mid(0, m_roamHistoryEnd);
+    for (int i = m_roamHistoryEnd; i < m_roam.size(); ++i)
         if (acceptsRoam(m_roam.at(i))) kept.append(m_roam.at(i));
     m_roam = std::move(kept);
+    publishRoamWindow();
+}
+void Oran7PlaybackViewModel::publishRoamWindow()
+{
+    const int discard = std::max(0, m_roamHistoryEnd - kRoamHistoryLimit);
+    m_roam = m_roam.mid(discard, m_roamHistoryEnd - discard + kRoamPendingLimit);
+    m_roamIndex -= discard;
+    m_roamHistoryEnd -= discard;
     m_tracks.replaceRecommendations(m_roam);
 }
 void Oran7PlaybackViewModel::setRoamFilterLiked(bool enabled)
@@ -159,19 +172,27 @@ bool Oran7PlaybackViewModel::activate(Oran7TrackListModel* model, int index)
 {
     if (model == m_tracks.recommendations()) {
         if (m_closed || !recommendationActive() || index < 0 || index >= model->count()) return false;
+        setModel(model);
         const auto id = model->get(index).value("songId").toLongLong();
         for (int row = 0; row < m_roam.size(); ++row) {
             if (m_roam[row].toMap().value("songId").toLongLong() != id) continue;
             const auto command = ++m_commandRevision;
+            const auto fields = m_roam[row].toMap();
             m_roamIndex = row + 1; m_waiting = false; m_failures = 0;
+            m_roamHistoryEnd = std::max(m_roamHistoryEnd, m_roamIndex);
+            publishRoamWindow();
+            if (command != m_commandRevision) return false;
             emit musicActivated();
             if (command != m_commandRevision) return false;
-            playTrack(m_roam[row].toMap(), false);
+            playTrack(fields, false);
+            if (command == m_commandRevision && m_roam.size() - m_roamHistoryEnd < kRoamRefillThreshold)
+                requestRoam(false);
             return true;
         }
         return false;
     }
     if (m_closed || !owns(model) || index < 0 || index >= model->count()) return false;
+    const auto trackId = model->get(index).value("trackId").toString();
     const auto command = ++m_commandRevision;
     if (recommendationActive()) m_playback.setMode(m_orderMode);
     clearRoam(); m_failures = 0; m_enabled = true;
@@ -182,13 +203,23 @@ bool Oran7PlaybackViewModel::activate(Oran7TrackListModel* model, int index)
     if (command != m_commandRevision) return false;
     emit musicActivated();
     if (command != m_commandRevision) return false;
-    playRow(model, index, false);
+    // 通知监听者可能同步更新列表；重新按点击时的曲目身份定位。
+    const int row = model->indexOfTrack(trackId);
+    if (row < 0) return false;
+    playRow(model, row, false);
     return true;
+}
+void Oran7PlaybackViewModel::setModel(Oran7TrackListModel* model)
+{
+    if (m_model == model) return;
+    m_model = model;
+    emit modelChanged();
 }
 void Oran7PlaybackViewModel::playRow(Oran7TrackListModel* model, int row, bool restart)
 {
     if (!owns(model) || row < 0 || row >= model->count()) return;
-    m_model = model; m_anchor = row;
+    setModel(model);
+    m_anchor = row;
     auto fields = model->get(row);
     m_trackId = fields.value("trackId").toString();
     const auto url = fields.value("url").toString();
@@ -199,12 +230,13 @@ void Oran7PlaybackViewModel::playTrack(QVariantMap fields, bool restart)
 {
     const auto track = Oran7Track::fromVariantMap(fields);
     if (!track || (track->path.isEmpty() && track->songId <= 0)) { emit stopRequested(); return; }
+    m_skipOnResolveFailure = restart;
     emit trackRequested(fields, restart);
 }
 void Oran7PlaybackViewModel::clearRoam()
 {
     m_cloud.cancelRoam(); m_roamRequest = 0; m_waiting = false;
-    m_roam.clear(); m_roamIndex = 0;
+    m_roam.clear(); m_roamIndex = 0; m_roamHistoryEnd = 0;
     m_tracks.replaceRecommendations({});
     m_waitingForLikes = false; m_filteredBatches = 0;
     emit recommendationStatusChanged();
@@ -215,7 +247,7 @@ void Oran7PlaybackViewModel::cancel(bool leaveMusic)
     clearRoam(); m_failures = 0;
     if (leaveMusic) {
         if (recommendationActive()) m_playback.setMode(m_orderMode);
-        m_musicSuppressed = true; m_enabled = false; m_model = nullptr; m_trackId.clear(); m_owner.clear(); emit ownerChanged();
+        m_musicSuppressed = true; m_enabled = false; setModel(nullptr); m_trackId.clear(); m_owner.clear(); emit ownerChanged();
     }
 }
 void Oran7PlaybackViewModel::requestRoam(bool waiting)
@@ -251,9 +283,12 @@ void Oran7PlaybackViewModel::nextRoam()
     if (m_roamIndex < m_roam.size()) {
         const auto command = m_commandRevision;
         const auto fields = m_roam.at(m_roamIndex++).toMap();
+        m_roamHistoryEnd = std::max(m_roamHistoryEnd, m_roamIndex);
+        publishRoamWindow();
+        if (command != m_commandRevision) return;
         playTrack(fields, true);
         if (command != m_commandRevision) return;
-        if (m_roam.size() >= 2 && m_roam.size() - m_roamIndex <= m_roam.size() / 2)
+        if (m_roam.size() - m_roamHistoryEnd < kRoamRefillThreshold)
             requestRoam(false);
     } else requestRoam(true);
 }
@@ -268,7 +303,7 @@ void Oran7PlaybackViewModel::adoptCurrent()
                 const bool matches = track.songId > 0 ? fields.value("songId").toLongLong() == track.songId
                     : !track.path.isEmpty() && (fields.value("path").toString() == track.path || fields.value("url").toString() == track.path);
                 if (!matches) continue;
-                m_model = model; m_anchor = row; m_trackId = fields.value("trackId").toString();
+                setModel(model); m_anchor = row; m_trackId = fields.value("trackId").toString();
                 m_owner = model == m_tracks.qqLiked() || model == m_tracks.qqSearch() ? "qqmusic"
         : model == m_tracks.local() || model == m_tracks.integrated() ? "local" : "search";
                 m_enabled = true;
@@ -292,6 +327,7 @@ void Oran7PlaybackViewModel::advance(int direction)
     if ((m_owner == "search" || m_owner == "recommendation") && recommendationActive()) {
         if (direction > 0) nextRoam();
         else if (m_roamIndex > 0 && !m_roam.isEmpty()) {
+            m_waiting = false;
             m_roamIndex = std::max(0, m_roamIndex - 2);
             playTrack(m_roam.at(m_roamIndex++).toMap(), true);
         }
@@ -310,7 +346,7 @@ void Oran7PlaybackViewModel::advance(int direction)
 }
 void Oran7PlaybackViewModel::resolveFailed(qint64 songId)
 {
-    if (!m_enabled || songId != m_playback.currentTrack().songId) return;
+    if (!m_enabled || !m_skipOnResolveFailure || songId != m_playback.currentTrack().songId) return;
     ++m_commandRevision;
     if ((m_owner == "search" || m_owner == "recommendation") && !m_cloud.loggedIn()) { emit stopRequested(); return; }
     const bool roam = (m_owner == "search" || m_owner == "recommendation") && recommendationActive();

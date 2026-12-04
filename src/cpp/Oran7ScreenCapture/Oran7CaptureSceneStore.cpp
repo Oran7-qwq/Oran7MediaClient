@@ -29,6 +29,13 @@ bool validRectangle(const QJsonValue& value)
 
 bool validSource(const QJsonObject& source)
 {
+    if (source.contains("captureFps"))
+    {
+        const auto rate = source.value("captureFps");
+        const double fps = rate.toDouble(-1);
+        if (!rate.isDouble() || !std::isfinite(fps) || fps < 0 || fps > 240 || fps != std::floor(fps))
+            return false;
+    }
     const auto type = source.value("kind").toString();
     if (source.value("name").toString().trimmed().isEmpty() || source.value("width").toInt() <= 0 ||
         source.value("height").toInt() <= 0)

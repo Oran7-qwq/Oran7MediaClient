@@ -21,12 +21,14 @@ Item {
         {
             appContainer.width = width
         }
+        requestContentGeometry()
     }
     onHeightChanged: {
         if(animationWrapper.state === "fullscreenState")
         {
             appContainer.height = height
         }
+        requestContentGeometry()
     }
 
     // 记录是否已在主题计数中登记为“打开”
@@ -54,6 +56,35 @@ Item {
     property color textColor: "white"
     property color fullscreenColor: "white"
     property bool showCloseButton: true   // 是否显示内置关闭按钮
+    // 开关动画固定排版再缩放；普通窗口拉伸实时排版，不拉伸文字。
+    // 默认关闭，保留其它宿主原有的几何与合成方式。
+    property bool stableContentGeometry: false
+    readonly property bool contentGeometryPending: contentGeometryTimer.running
+    property size _contentViewport: Qt.size(1, 1)
+    function commitContentGeometry() {
+        contentGeometryTimer.stop()
+        _contentViewport = Qt.size(Math.max(1, width), Math.max(1, height))
+    }
+    function requestContentGeometry() {
+        if (!stableContentGeometry) return
+        if (!visible) commitContentGeometry()
+        else if (!isAnimating) {
+            _contentViewport = Qt.size(Math.max(1, width), Math.max(1, height))
+            // 防抖只约束背景采样，不再延迟歌词的可用宽高。
+            contentGeometryTimer.restart()
+        }
+    }
+    Timer {
+        id: contentGeometryTimer
+        interval: 120
+        onTriggered: if (!animationWrapper.isAnimating) animationWrapper.commitContentGeometry()
+    }
+    onIsAnimatingChanged: {
+        if (stableContentGeometry && !isAnimating && visible
+                && (_contentViewport.width !== width || _contentViewport.height !== height))
+            requestContentGeometry()
+    }
+    onVisibleChanged: if (stableContentGeometry && !visible) contentGeometryTimer.stop()
 
     default property alias contentData: contentArea.data  // 允许外部添加子项
 
@@ -78,6 +109,7 @@ Item {
     function open(source, txt = "") {
         if (isAnimating || state === "fullscreenState") return;
 
+        if (stableContentGeometry) commitContentGeometry()
         isAnimating = true;
         startState.sourceItem = source;
         if (startState.sourceItem) startState.sourceItem.opacity = 0;
@@ -182,15 +214,24 @@ Item {
 
         Item {
             id: windowContent
+            objectName: "animatedWindowContent"
             anchors.fill: parent
             clip: true
             opacity: 0
-            layer.enabled: true
+            layer.enabled: !animationWrapper.stableContentGeometry
             z: 1
 
             Item {
                 id: contentArea
-                anchors.fill: parent
+                objectName: "animatedWindowContentArea"
+                width: animationWrapper.stableContentGeometry ? animationWrapper._contentViewport.width : parent.width
+                height: animationWrapper.stableContentGeometry ? animationWrapper._contentViewport.height : parent.height
+                transform: Scale {
+                    xScale: animationWrapper.stableContentGeometry && animationWrapper.isAnimating
+                        ? windowContent.width / contentArea.width : 1
+                    yScale: animationWrapper.stableContentGeometry && animationWrapper.isAnimating
+                        ? windowContent.height / contentArea.height : 1
+                }
                 // 外部的内容会自动加到这里
             }
 

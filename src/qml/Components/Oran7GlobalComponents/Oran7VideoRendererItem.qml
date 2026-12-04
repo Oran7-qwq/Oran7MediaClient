@@ -17,6 +17,10 @@ Rectangle {
 
     // 弹幕覆盖层：直播播放时置 true，外部通过 danmakuLayer.spawn/showSuperChat 投递内容
     property bool danmakuEnabled: false
+    property real danmakuTextOpacity: 0.95
+    property real danmakuDensity: 1.0
+    property real danmakuHeightRatio: 1.0
+    property int danmakuFontSize: 26
     property alias danmakuLayer: danmakuLayer
 
     // 确保在窗口可见时才尝试连接
@@ -44,6 +48,10 @@ Rectangle {
             height: root.videoTextureItem ? root.videoTextureItem.height : 0
             z: 20
             active: root.danmakuEnabled
+            textOpacity: root.danmakuTextOpacity
+            density: root.danmakuDensity
+            heightRatio: root.danmakuHeightRatio
+            danmakuFontSize: root.danmakuFontSize
         }
     }
     Connections{

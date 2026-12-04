@@ -86,6 +86,7 @@ bool Oran7AppConfig::normalize(const QJsonObject& input, const QJsonObject& defa
     range(Volume, 0, 100); range(CaptureOutput, 0, 1000000); range(CaptureFps, 1, 240);
     range(RecentMax, 1, 50);
     range(UiFontPixelSize, 10, 24);
+    range(MusicBottomDock, 0, 2);
     if (value(result, Language).toString() != "zh_CN" && value(result, Language).toString() != "en_US")
         put(result, Language, value(defaults, Language));
     if (value(result, UiFontFamily).toString().trimmed().isEmpty())
@@ -155,6 +156,8 @@ Oran7AppConfig Oran7AppConfig::fromJson(const QJsonObject& json) {
     result.general.developerMode = value(json, DeveloperMode).toBool();
     result.appearance.fontFamily = value(json, UiFontFamily).toString();
     result.appearance.fontPixelSize = value(json, UiFontPixelSize).toInt();
+    result.appearance.musicBottomDock = value(json, MusicBottomDock).toInt();
+    result.appearance.musicBottomPinned = value(json, MusicBottomPinned).toBool();
     result.player.volume = value(json, Volume).toVariant().toInt();
     result.player.roamFilterLiked = value(json, RoamFilterLiked).toBool();
     result.capture.outputIndex = value(json, CaptureOutput).toVariant().toInt();
@@ -253,6 +256,8 @@ QJsonObject Oran7AppConfig::toJson() const {
     put(result, DeveloperMode, general.developerMode);
     put(result, UiFontFamily, appearance.fontFamily);
     put(result, UiFontPixelSize, appearance.fontPixelSize);
+    put(result, MusicBottomDock, appearance.musicBottomDock);
+    put(result, MusicBottomPinned, appearance.musicBottomPinned);
     put(result, ThemeProfile, QJsonValue::fromVariant(QVariant::fromValue(appearance.themeProfile)));
     put(result, Volume, QJsonValue::fromVariant(QVariant::fromValue(player.volume)));
     put(result, RoamFilterLiked, player.roamFilterLiked);

@@ -10,11 +10,12 @@ Item {
     visible: true
 
     property var dataItems: [
-        {value:qsTranslate("Oran7Ui", "VideoPlayer模块稳定支持播放4k60fps高帧率视频资源文件~")},
-        {value:qsTranslate("Oran7Ui", "Every free Music 可以导入.(支持mp3，flac无损格式等)")},
-        {value:qsTranslate("Oran7Ui", "Created author by Oran柒 ヾ(≧ ▽ ≦)ゝ")},
-        {value:qsTranslate("Oran7Ui", "Oran7CloudMusic of Version is 0.7 ,仍在努力创作中~ o((>ω< ))o")},
-        {value:qsTranslate("Oran7Ui", "好喜欢好喜欢好喜欢好喜欢好喜欢好喜欢好喜欢C++！！！！！！！")}
+        {value:qsTranslate("Oran7Ui", "VideoSpace-视频控件支持HDR高位深色彩、4k120fps资源稳定渲染，及BiliBili Live Watching.")},
+        {value:qsTranslate("Oran7Ui", "LiveStudio-直播工作台含有高精度控制面板，可录制、同时可直播.")},
+        {value:qsTranslate("Oran7Ui", "MusicTerminal-集成音乐终端，涵盖各大主流云音乐平台，可登录，并且自动云同步.")},
+        {value:qsTranslate("Oran7Ui", "Developed  by Oran柒 ヾ(≧ ▽ ≦)ゝ")},
+        {value:qsTranslate("Oran7Ui", "Oran7MediaCilent of Version is 0.2 ,仍在努力创作中~ o((>ω< ))o")},
+        {value:qsTranslate("Oran7Ui", "好喜欢好喜欢好喜欢好喜欢好喜欢好喜欢好喜欢C艹！！！！！！！")}
     ]
 
     property int currentIndex: 0
@@ -96,9 +97,9 @@ Item {
             anchors.top: parent.top
             spacing: 17
             Text{text:qsTranslate("Oran7Ui", "Hello!欢迎使用"); font.pixelSize: 37; color: "white"; font.weight: Font.Bold}
-            Text{text:"Oran柒MediaClient"; font.pixelSize: 70; color: "white"; font.weight: Font.Bold ;font.family: Oran7Theme.Primary.fontBrandFamily || (typeof Oran7UiPreferences !== "undefined" ? Oran7UiPreferences.font : Qt.application.font).family}
-            Text{text:qsTranslate("Oran7Ui", "⇲author by Oran柒"); font.pixelSize: 37; color: "white"}
-            Text{text:qsTranslate("Oran7Ui", "⫸喜欢专注于C艹开发，QtQuick前端创作及ffmpeg音视频处理技术~"); font.pixelSize: 24; color: "white";font.weight: Font.Bold}
+            Text{text:"Oran7MediaClient"; font.pixelSize: 70; color: "white"; font.weight: Font.Bold ;font.family: Oran7Theme.Primary.fontBrandFamily || (typeof Oran7UiPreferences !== "undefined" ? Oran7UiPreferences.font : Qt.application.font).family}
+            Text{text:qsTranslate("Oran7Ui", "⇲Dev by Oran7"); font.pixelSize: 37; color: "white"}
+            Text{text:qsTranslate("Oran7Ui", "⫸喜欢专注于C plus plus Dev，Quick前端创作，及AI Infra、FFmpeg、DirectX 11、Godot Engine等技术~"); font.pixelSize: 24; color: "white";font.weight: Font.Bold}
             Item {
                 width: parent.width
                 height: 40

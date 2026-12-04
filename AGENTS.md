@@ -47,6 +47,7 @@ Windows-only Qt 6.7.3 (MinGW) C++17 + QML media player. Not a git repo — no co
 - P1-3：Client unique_ptr 持有 Oran7TrackLibrary，集合 unique_ptr 持有 local/integrated/liked/search 四个 Oran7TrackListModel（QAbstractListModel）。均无 QObject parent、显式 CppOwnership；类型在 main 的 Client URI 注册不可创建，仅 EXE 编译。标准 roles 与旧 QML 字段只读别名共用数据；模型只暴露 get/setSelected/setAnimationPending/moveTrack，不恢复通用 append/setProperty/remove。数据批量更新经集合命令；曲库 tracksReady 整批发布，整合自动持久化，本地移动直接同步服务顺序，UI 选择/动画不写配置。不要恢复 QML ListModel 副本、逐条信号或去重哈希。
 
 ## QML / resources
+- 音乐列表的普通按钮（如 playIcon、添加文件）在 `HoverHandler.onHoveredChanged` 中调用 `reorderController.setButtonCursor(hoverHandler)`，添加文件入口使用其对应的 `playlistReorder`。该接口已调用 `canSetCursor` 校验悬停归属，再更新列表共用的 `MouseArea.cursorShape`，进入时用 `Qt.PointingHandCursor`，移出时仅在仍持有光标的情况下恢复 `Qt.ArrowCursor`。排查时先区分悬停颜色、处理器是否收到事件，以及共用 MouseArea 的实际光标值。沿用现有接口，避免在普通按钮中重复调用 `canSetCursor` 或引入应用级覆盖。拖拽手柄的悬停箭头与拖动握手沿用排序控制器的现有状态处理。
 - 下拉设置由 Oran7SettingsContainerWindow 统一管理开关/忙状态：隐藏时重置，透明展示先提交空白帧，全部 Oran7SettingsPanel 关闭后才隐藏原生窗口。面板 height 始终绑定展开进度，不恢复直接 height 动画或子面板隐藏容器的逻辑。
 - Oran7RecordingWorkspace/Oran7RecordingToolbar 的样式通过自身 property 及显式传参控制，不绑定 Oran7MainUiSetting；复用设置积木时应覆盖其默认的下拉 GUI 样式参数。
 - 用户要求保留 Oran7LyricsFloatingWindow 原有的 layer + DropShadow 外围阴影及参数，不把歌词布局/防抖修改扩大到替换阴影实现。

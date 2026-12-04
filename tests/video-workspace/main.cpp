@@ -68,7 +68,9 @@ QtObject {
 })qml");
     qmlRegisterType(QUrl::fromLocalFile(dir.filePath("FakeWindowAgent.qml")), "Oran7UI.Impl", 1, 0, "Oran7WindowAgent");
     for (const auto& name : {"Oran7RoundedImage.qml", "Oran7CaptionBar.qml", "Oran7VideoLibraryPage.qml", "Oran7VideoPlaybackToolbar.qml", "Oran7ValueSlider.qml",
-                            "Oran7StudioButton.qml","Oran7ProgressSlider.qml","Oran7GradientMask.qml","Oran7PlayerVolumeComponent.qml"}) {
+                            "Oran7StudioButton.qml", "Oran7StudioControlSurface.qml", "Oran7ProgressSlider.qml",
+                            "Oran7GradientMask.qml", "Oran7PlayerVolumeComponent.qml",
+                            "Oran7RecommendationSurface.qml", "Oran7BlurCard.qml"}) {
         QFile file(source + "/src/qml/Components/Oran7GlobalComponents/" + name);
         check(file.open(QIODevice::ReadOnly), "read production component");
         auto componentData=file.readAll();
@@ -82,19 +84,26 @@ QtObject {
     data.replace("import \"../../Basic\"", "");
     data.replace("import \"../../Components/Oran7GlobalComponents\"", "import \".\"");
     write(dir.filePath("VideoPlayerStack.qml"), data);
+    QFile mainStack(source + "/src/qml/RightPage/MainStackView/MainStackView.qml");
+    check(mainStack.open(QIODevice::ReadOnly), "read production main stack");
+    auto stackData = mainStack.readAll();
+    stackData.replace("import \"../../Components/Oran7GlobalComponents\"", "import \".\"");
+    write(dir.filePath("MainStackView.qml"), stackData);
+    for (const auto* name : {"Oran7PageWarmup.qml", "Oran7RenderActivity.js", "Oran7TextureResidency.qml"}) {
+        QFile helper(source + "/src/qml/Components/Oran7GlobalComponents/" + name);
+        check(helper.open(QIODevice::ReadOnly), "read render lifecycle helper");
+        write(dir.filePath(name), helper.readAll());
+    }
     QFile productionRenderer(source + "/src/qml/Components/Oran7GlobalComponents/Oran7VideoRendererItem.qml");
     check(productionRenderer.open(QIODevice::ReadOnly), "read actual video renderer for configuration regression");
     write(dir.filePath("Oran7VideoRendererItem.qml"), productionRenderer.readAll());
-    write(dir.filePath("Oran7BlurCard.qml"), R"qml(import QtQuick
-Item {
-    property Item blurSource
-    property bool blurEnabled: false
-    property bool forceLocalSourceRect: false
-    property color themeColor
-})qml");
     write(dir.filePath("Oran7DanmakuLayer.qml"), R"qml(import QtQuick
 Item {
     property bool active: false
+    property real textOpacity: 0.95
+    property real density: 1.0
+    property real heightRatio: 1.0
+    property int danmakuFontSize: 26
     function spawn(text,color) {}
     function showSuperChat(text,uname,price,color) {}
 })qml");
@@ -112,10 +121,13 @@ import Oran7UI.Impl 1.0
 ApplicationWindow {
     width: 760; height: 490; visible: true
     property rect normalWindowGeometry: Qt.rect(0,0,width,height)
-    StackView {
+    MainStackView {
         id: stack
         anchors.fill: parent
-        initialItem: VideoPlayerStack { objectName: "videoPage"; windowButtonsHovered: fixtureCaption.windowButtonsHovered }
+        pageInitialProperties: ({ VideoPlayerStack: {
+            objectName: "videoPage",
+            windowButtonsHovered: Qt.binding(function() { return fixtureCaption.windowButtonsHovered })
+        } })
     }
     Oran7CaptionBar {
         id: fixtureCaption
@@ -152,6 +164,7 @@ ApplicationWindow {
     basicComponent.setData(R"qml(import QtQml
 QtObject {
     property var mainWindow: null
+    property var backgroundVideoSource: null
     property int globalPlayingFocus: 0
     property int globalPlayer_VideoPlayerIndex: 1
     property int globalPlayer_LivePlayerIndex: 2
@@ -168,11 +181,21 @@ QtObject {
     auto* window = qobject_cast<QQuickWindow*>(windowObject.get());
     check(window, "video workspace loads");
     basic->setProperty("mainWindow", QVariant::fromValue<QObject*>(window));
-    QTest::qWait(200);
-    auto* page = find(window->contentItem(), "videoPage");
+    QQuickItem* page = nullptr;
+    check(QTest::qWaitFor([&] {
+        page = find(window->contentItem(), "videoPage");
+        return page && page->property("isActive").toBool();
+    }, 4000), "asynchronous initial route completes before video controls are checked");
     auto* renderer = find(page, "videoRenderer");
     check(page && renderer && page->property("isActive").toBool(), "initial StackView page activates");
-    check(find(page, "videoOpenFileButton")->isVisible(), "library opens first");
+    auto* libraryOpen = find(page, "videoOpenFileButton");
+    check(libraryOpen && libraryOpen->isVisible(), "library opens first");
+    auto* libraryOpenBackground = libraryOpen->property("background").value<QQuickItem*>();
+    QTest::mouseMove(window, libraryOpen->mapToScene(QPointF(libraryOpen->width() / 2, libraryOpen->height() / 2)).toPoint());
+    check(libraryOpenBackground && libraryOpen->property("hovered").toBool()
+        && libraryOpenBackground->property("color") == libraryOpen->property("hoverColor"),
+        "video space buttons paint their final hover color as soon as the pointer enters");
+    QTest::mouseMove(window, QPoint(320, 220));
     check(find(page,"videoHistoryRemoveButton") && history.localCount()==1 && history.liveCount()==1,
           "previous-run history is visible immediately without autoplay");
     window->grabWindow().save(QStringLiteral(ORAN7_TEST_ARTIFACT_DIR) + "/library.png");

@@ -16,6 +16,8 @@
 extern "C"
 {
 #include <libavutil/hwcontext_d3d11va.h>
+#include <libavfilter/buffersink.h>
+#include <libavfilter/buffersrc.h>
 }
 using Microsoft::WRL::ComPtr;
 using Frame = Oran7CaptureFrameConverter::Frame;
@@ -349,6 +351,263 @@ static void workerChecks()
               "startup error and early cancellation separated");
     }
 }
+// 使用真实过滤图、FFmpeg 设备引用和 WARP 上下文，单独验证退役，不创建 DDA 源。
+struct Oran7CaptureWorkerProbe
+{
+    static AVFilterGraph* graph(Oran7DesktopCaptureWorker& worker)
+    {
+        return worker.allocateGraph() ? worker.m_graph.get() : nullptr;
+    }
+    static void device(Oran7DesktopCaptureWorker& worker, AVBufferRef* device) { worker.m_hwdev.reset(device); }
+    static void sink(Oran7DesktopCaptureWorker& worker, AVFilterContext* sink) { worker.m_sink = sink; }
+    static Frame convert(Oran7DesktopCaptureWorker& worker, ID3D11Device* device, AVFrame* input)
+    {
+        worker.m_converter = std::make_unique<Oran7CaptureFrameConverter>(device, 60);
+        worker.m_outputRouter = std::make_unique<Oran7CaptureOutputRouter>(device, worker.recordingFeed());
+        auto preview = worker.m_converter->preview(input);
+        check(bool(preview.frame), "capture creates a real shared preview texture before retirement");
+        return std::move(preview.frame);
+    }
+    static void retire(Oran7DesktopCaptureWorker& worker) { worker.cleanup(); }
+    static void run(Oran7DesktopCaptureWorker& worker) { worker.grabLoop(); }
+};
+// 与 FFmpeg 引用计数分开观察原生设备销毁，避免仅检查 AVBuffer 释放而漏掉 COM 引用。
+class Oran7NativeDeviceProbe final : public IUnknown
+{
+  public:
+    explicit Oran7NativeDeviceProbe(std::atomic_int& destroyed) : m_destroyed(destroyed) {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** output) override
+    {
+        if (!output)
+            return E_POINTER;
+        *output = nullptr;
+        if (id != IID_IUnknown)
+            return E_NOINTERFACE;
+        *output = this;
+        AddRef();
+        return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++m_refs; }
+    ULONG STDMETHODCALLTYPE Release() override
+    {
+        const auto refs = --m_refs;
+        if (!refs)
+        {
+            ++m_destroyed;
+            delete this;
+        }
+        return refs;
+    }
+
+  private:
+    std::atomic_ulong m_refs{1};
+    std::atomic_int& m_destroyed;
+};
+static void nativeDeviceRetirementChecks()
+{
+    constexpr GUID marker{0xb2c8b278, 0xc399, 0x456a, {0xbb, 0x0e, 0x21, 0x87, 0xdf, 0x8e, 0x42, 0x19}};
+    std::atomic_int destroyed{0};
+    Oran7SoftwareDevice consumer;
+    auto destination = consumer.texture(32, 24);
+    for (int i = 0; i < 3; ++i)
+    {
+        {
+            Oran7SoftwareDevice gpu;
+            auto* probe = new Oran7NativeDeviceProbe(destroyed);
+            check(SUCCEEDED(gpu.device->SetPrivateDataInterface(marker, probe)), "observe native device destruction");
+            probe->Release();
+            Oran7DesktopCaptureWorker worker({}, 0, true, 60);
+            auto* ref = av_hwdevice_ctx_alloc(AV_HWDEVICE_TYPE_D3D11VA);
+            check(bool(ref), "allocate native retirement fixture");
+            auto* hw = reinterpret_cast<AVHWDeviceContext*>(ref->data);
+            auto* d3d = reinterpret_cast<AVD3D11VADeviceContext*>(hw->hwctx);
+            d3d->device = gpu.device.Get();
+            d3d->device->AddRef();
+            d3d->device->GetImmediateContext(&d3d->device_context);
+            Oran7CaptureWorkerProbe::device(worker, ref);
+            auto texture = gpu.texture(32, 24);
+            gpu.fill(texture.Get(), 0, 0xff0000ff);
+            auto input = source(texture.Get(), 32, 24);
+            auto preview = Oran7CaptureWorkerProbe::convert(worker, gpu.device.Get(), input.get());
+            auto* previewTexture = reinterpret_cast<ID3D11Texture2D*>(preview->data[0]);
+            ComPtr<IDXGIResource> resource;
+            HANDLE handle = nullptr;
+            check(SUCCEEDED(previewTexture->QueryInterface(IID_PPV_ARGS(&resource))) &&
+                      SUCCEEDED(resource->GetSharedHandle(&handle)),
+                  "open real capture shared resource handle");
+            ComPtr<ID3D11Texture2D> opened;
+            check(SUCCEEDED(consumer.device->OpenSharedResource(handle, IID_PPV_ARGS(&opened))),
+                  "preview consumer imports producer resource on another device");
+            ComPtr<IDXGIKeyedMutex> read;
+            check(SUCCEEDED(opened.As(&read)) && read->AcquireSync(0, 0) == S_OK,
+                  "preview consumer acquires cross-device GPU lease");
+            consumer.context->CopyResource(destination.Get(), opened.Get());
+            consumer.context->Flush();
+            check(read->ReleaseSync(0) == S_OK, "preview consumer releases cross-device GPU lease");
+            read.Reset();
+            opened.Reset();
+            resource.Reset();
+            preview.reset();
+            worker.recordingFeed()->publish(32, 24, ref);
+            Oran7CaptureWorkerProbe::retire(worker);
+        }
+        for (int n = 0; n < 100 && destroyed != i + 1; ++n)
+            QTest::qWait(2);
+        check(destroyed == i + 1,
+              "native device is actually destroyed after capture and cross-device preview leases retire");
+    }
+}
+static void retirementChecks(Oran7SoftwareDevice& gpu)
+{
+    int devicesFreed = 0;
+    for (int i = 0; i < 12; ++i)
+    {
+        Oran7DesktopCaptureWorker worker({}, 0, true, 60);
+        auto* graph = Oran7CaptureWorkerProbe::graph(worker);
+        check(graph && graph->nb_threads == 1, "capture graph disables unused CPU slice thread pool");
+        AVFilterContext *source = nullptr, *sink = nullptr;
+        check(avfilter_graph_create_filter(&source, avfilter_get_by_name("buffer"), "source",
+                                           "video_size=16x16:pix_fmt=bgra:time_base=1/60:pixel_aspect=1/1", nullptr,
+                                           graph) >= 0 &&
+                  avfilter_graph_create_filter(&sink, avfilter_get_by_name("buffersink"), "sink", nullptr, nullptr,
+                                               graph) >= 0 &&
+                  avfilter_link(source, 0, sink, 0) >= 0 && avfilter_graph_config(graph, nullptr) >= 0,
+              "configure synthetic filter graph without desktop capture");
+        check(graph->nb_threads == 1 && graph->thread_type == 0,
+              "first filter initialization does not restore automatic thread creation");
+        Oran7CaptureWorkerProbe::sink(worker, sink);
+        auto* ref = av_hwdevice_ctx_alloc(AV_HWDEVICE_TYPE_D3D11VA);
+        check(bool(ref), "allocate synthetic capture device context");
+        auto* hw = reinterpret_cast<AVHWDeviceContext*>(ref->data);
+        auto* d3d = reinterpret_cast<AVD3D11VADeviceContext*>(hw->hwctx);
+        d3d->device = gpu.device.Get();
+        d3d->device->AddRef();
+        // WARP 不提供视频解码接口；只装入本检查需要的设备/上下文，不初始化硬件解码器。
+        d3d->device->GetImmediateContext(&d3d->device_context);
+        check(bool(d3d->device_context), "wrap WARP context without requiring hardware video decoding");
+        hw->user_opaque = &devicesFreed;
+        hw->free = [](AVHWDeviceContext* value) { ++*static_cast<int*>(value->user_opaque); };
+        Oran7CaptureWorkerProbe::device(worker, ref);
+        source->hw_device_ctx = av_buffer_ref(ref);
+        sink->hw_device_ctx = av_buffer_ref(ref);
+        auto feed = worker.recordingFeed();
+        feed->publish(16, 16, ref);
+        check(av_buffer_get_ref_count(ref) == 4, "source, sink and feed each own one bounded device reference");
+        Frame queued(av_frame_alloc());
+        queued->format = AV_PIX_FMT_BGRA;
+        queued->width = queued->height = 16;
+        check(av_frame_get_buffer(queued.get(), 32) >= 0, "allocate synthetic pending frame");
+        queued->hw_frames_ctx = av_hwframe_ctx_alloc(ref);
+        check(bool(queued->hw_frames_ctx), "pending frame retains the capture device through a hardware frame context");
+        check(av_buffersrc_add_frame_flags(source, queued.get(), AV_BUFFERSRC_FLAG_KEEP_REF) >= 0,
+              "queue frame before capture cancellation");
+        queued.reset();
+        check(avfilter_graph_request_oldest(graph) >= 0, "prime the sink exactly as the capture loop does");
+        {
+            auto texture = gpu.texture(16, 16);
+            ComPtr<ID3D11ShaderResourceView> view;
+            check(SUCCEEDED(gpu.device->CreateShaderResourceView(texture.Get(), nullptr, &view)),
+                  "create synthetic DDA context binding");
+            ID3D11ShaderResourceView* binding = view.Get();
+            gpu.context->PSSetShaderResources(0, 1, &binding);
+        }
+        Oran7CaptureWorkerProbe::retire(worker);
+        ComPtr<ID3D11ShaderResourceView> retained;
+        gpu.context->PSGetShaderResources(0, 1, &retained);
+        check(!retained, "retiring capture clears bound GPU resources on its exclusive context");
+        const auto snapshot = feed->snapshot();
+        check(!snapshot.alive && !snapshot.device && devicesFreed == i + 1,
+              "retirement releases all FFmpeg device references even while the feed object survives");
+        Oran7CaptureWorkerProbe::retire(worker);
+        check(devicesFreed == i + 1, "repeated cleanup releases a capture device exactly once");
+    }
+}
+static void hardwareFramePoolRetirementChecks()
+{
+    constexpr GUID marker{0x9915a7c8, 0x44b2, 0x4c9d, {0x8d, 0x3c, 0xf8, 0xa1, 0xe3, 0x55, 0x3a, 0x07}};
+    std::atomic_int devicesDestroyed{0};
+    int poolsFreed = 0;
+    for (int i = 0; i < 12; ++i)
+    {
+        {
+            Oran7SoftwareDevice gpu;
+            auto* markerObject = new Oran7NativeDeviceProbe(devicesDestroyed);
+            check(SUCCEEDED(gpu.device->SetPrivateDataInterface(marker, markerObject)),
+                  "watch device behind real hardware frame pool");
+            markerObject->Release();
+            std::shared_ptr<Oran7CaptureControl> control;
+            int delivered = 0;
+            Oran7DesktopCaptureWorker worker(
+                [&](AVFrame* frame)
+                {
+                    av_frame_free(&frame);
+                    ++delivered;
+                    control->stopRequested.store(true);
+                },
+                0, true, 60);
+            control = worker.control();
+            auto* ref = av_hwdevice_ctx_alloc(AV_HWDEVICE_TYPE_D3D11VA);
+            check(bool(ref), "allocate device for real hardware frame pool");
+            auto* hw = reinterpret_cast<AVHWDeviceContext*>(ref->data);
+            auto* d3d = reinterpret_cast<AVD3D11VADeviceContext*>(hw->hwctx);
+            d3d->device = gpu.device.Get();
+            d3d->device->AddRef();
+            d3d->device->GetImmediateContext(&d3d->device_context);
+            Oran7CaptureWorkerProbe::device(worker, ref);
+            using Buffer = std::unique_ptr<AVBufferRef, void (*)(AVBufferRef*)>;
+            Buffer pool(av_hwframe_ctx_alloc(ref), [](AVBufferRef* value) { av_buffer_unref(&value); });
+            check(bool(pool), "allocate real FFmpeg D3D11 frame pool");
+            auto* frames = reinterpret_cast<AVHWFramesContext*>(pool->data);
+            frames->format = AV_PIX_FMT_D3D11;
+            frames->sw_format = AV_PIX_FMT_BGRA;
+            frames->width = 32;
+            frames->height = 24;
+            frames->user_opaque = &poolsFreed;
+            frames->free = [](AVHWFramesContext* value) { ++*static_cast<int*>(value->user_opaque); };
+            reinterpret_cast<AVD3D11VAFramesContext*>(frames->hwctx)->BindFlags = D3D11_BIND_RENDER_TARGET;
+            check(av_hwframe_ctx_init(pool.get()) >= 0, "initialize hardware frame pool on WARP");
+            Frame input(av_frame_alloc());
+            check(av_hwframe_get_buffer(pool.get(), input.get(), 0) >= 0, "obtain real hardware source frame");
+            gpu.fill(reinterpret_cast<ID3D11Texture2D*>(input->data[0]), 0, 0xff00ff00);
+            Oran7CaptureWorkerProbe::convert(worker, gpu.device.Get(), input.get());
+            auto* graph = Oran7CaptureWorkerProbe::graph(worker);
+            check(bool(graph), "allocate graph for real hardware frame ownership");
+            auto* source = avfilter_graph_alloc_filter(graph, avfilter_get_by_name("buffer"), "source");
+            auto* parameters = av_buffersrc_parameters_alloc();
+            check(source && parameters, "allocate hardware buffer source");
+            parameters->format = AV_PIX_FMT_D3D11;
+            parameters->width = 32;
+            parameters->height = 24;
+            parameters->time_base = {1, 60};
+            parameters->sample_aspect_ratio = {1, 1};
+            parameters->hw_frames_ctx = pool.get(); // parameters_set 保留自己的引用。
+            check(av_buffersrc_parameters_set(source, parameters) >= 0 && avfilter_init_str(source, nullptr) >= 0,
+                  "configure source with the actual hardware pool");
+            av_free(parameters);
+            AVFilterContext* sink = nullptr;
+            check(avfilter_graph_create_filter(&sink, avfilter_get_by_name("buffersink"), "sink", nullptr, nullptr,
+                                               graph) >= 0 &&
+                      avfilter_link(source, 0, sink, 0) >= 0 && avfilter_graph_config(graph, nullptr) >= 0,
+                  "configure hardware source to sink without desktop capture");
+            Oran7CaptureWorkerProbe::sink(worker, sink);
+            check(av_buffersrc_add_frame_flags(source, input.get(), AV_BUFFERSRC_FLAG_KEEP_REF) >= 0,
+                  "queue real hardware frame before stopping");
+            input.reset();
+            pool.reset();
+            if (i % 3 == 0)
+                check(avfilter_graph_request_oldest(graph) >= 0,
+                      "reproduce stop immediately after legacy PEEK prefetch");
+            else if (i % 3 == 2)
+            {
+                Oran7CaptureWorkerProbe::run(worker);
+                check(delivered == 1, "production loop pulls directly into an owned frame and stops after preview");
+            }
+            Oran7CaptureWorkerProbe::retire(worker);
+            check(poolsFreed == i + 1, "stopped graph releases the hardware pool including its last prefetched frame");
+        }
+        check(devicesDestroyed == i + 1, "each add-clear cycle actually destroys its native device");
+    }
+}
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
@@ -357,6 +616,9 @@ int main(int argc, char** argv)
     previewChecks(gpu);
     recordingChecks(gpu);
     workerChecks();
+    retirementChecks(gpu);
+    nativeDeviceRetirementChecks();
+    hardwareFramePoolRetirementChecks();
     std::printf("PASS: %d capture conversion/lifetime checks; WARP only, no desktop capture.\n", checks);
     std::printf("Hardware acceptance pending: VideoProcessor NV12/P010/RGBA, FFmpeg hardware download and recording "
                 "throughput.\n");

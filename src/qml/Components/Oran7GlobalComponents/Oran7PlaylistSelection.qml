@@ -20,6 +20,7 @@ Rectangle {
     color: headerRow.color
     visible: view.isMultiSelected
 
+    readonly property bool selectAllHovered: selectAllHover.hovered || selectAllTextHover.hovered
     property bool checked: false
     onCheckedChanged: {
         if (!view.listModel)
@@ -66,8 +67,7 @@ Rectangle {
         layer.enabled: true
         layer.effect: ColorOverlay {
             source: selectAllIcon
-            color: multiSelectMenu.checked ? view.playlistText :
-                        view.playlistText
+            color: multiSelectMenu.selectAllHovered ? Qt.lighter(view.playlistAccent, 1.15) : view.playlistAccent
         }
 
         MouseArea {
@@ -77,10 +77,11 @@ Rectangle {
             }
         }
         HoverHandler{
+            id: selectAllHover
             enabled: view.isMultiSelected
             acceptedDevices: PointerDevice.Mouse
             onHoveredChanged: {
-                reorderController.cursorShape=  hovered ? Qt.PointingHandCursor : Qt.ArrowCursor
+                reorderController.setButtonCursor(selectAllHover)
             }
         }
     }
@@ -91,11 +92,15 @@ Rectangle {
         anchors.left: selectAllIcon.right
         anchors.leftMargin: 4
         anchors.verticalCenter: selectAllIcon.verticalCenter
-        color: view.playlistText
+        color: multiSelectMenu.selectAllHovered ? Qt.lighter(view.playlistAccent, 1.15) : view.playlistAccent
         text: qsTranslate("Oran7Ui", "全选")
         font.pixelSize: view.playlistFontSize
         font.family: (typeof Oran7UiPreferences !== "undefined" ? Oran7UiPreferences.font : Qt.application.font).family
         font.bold: false
+        HoverHandler {
+            id: selectAllTextHover
+            acceptedDevices: PointerDevice.Mouse
+        }
     }
 
     //批量整合按钮：把多选选中的元素成批加入"我整合的音乐"（哈希查重 + 分片异步插入）
@@ -119,19 +124,17 @@ Rectangle {
 
         // 空心=点击将整合所有选中项；实心=点击将取消整合所有选中项。
         // 状态仅随点击切换，不受勾选/全选/模型变化等任何其它行为影响
-        property bool hovered: false
         property bool filled: false
         layer.enabled: true
         layer.effect:ColorOverlay{
             source:batchIntegrateBtn
-            color:batchIntegrateBtn.hovered ? view.playlistText :
-                                    view.playlistText
+            color: removeSelectionHover.hovered ? Qt.lighter(view.playlistAccent, 1.15) : view.playlistAccent
         }
         HoverHandler{
+            id: removeSelectionHover
             acceptedDevices: PointerDevice.Mouse
             onHoveredChanged: {
-                parent.hovered = hovered
-                reorderController.cursorShape = reorderController.cursorShape=  hovered ? Qt.PointingHandCursor : Qt.ArrowCursor
+                reorderController.setButtonCursor(removeSelectionHover)
             }
         }
         MouseArea{
@@ -189,18 +192,16 @@ Rectangle {
         anchors.rightMargin: 32
         source: "qrc:/image/material-symbols_delete-outline-rounded.png"
 
-        property bool hovered: false
         layer.enabled: true
         layer.effect:ColorOverlay{
             source:deleteBtn
-            color:deleteBtn.hovered ? view.playlistText :
-                                    view.playlistText
+            color: clearSelectionHover.hovered ? Qt.lighter(view.playlistAccent, 1.15) : view.playlistAccent
         }
         HoverHandler{
+            id: clearSelectionHover
             acceptedDevices: PointerDevice.Mouse
             onHoveredChanged: {
-                parent.hovered = hovered
-                reorderController.cursorShape = reorderController.cursorShape=  hovered ? Qt.PointingHandCursor : Qt.ArrowCursor
+                reorderController.setButtonCursor(clearSelectionHover)
             }
         }
         MouseArea{

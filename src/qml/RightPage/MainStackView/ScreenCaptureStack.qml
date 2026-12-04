@@ -6,7 +6,7 @@ import Oran7UI.Impl
 
 Item {
     id: root
-    property string pageName: ""
+    property string __stack__: "ScreenCaptureStack"
     readonly property bool isActive: StackView.status === StackView.Active
     // 两套皮肤共用编辑器计算画面矩形，D3D11 直接铺满该矩形。
     Component.onCompleted: Client.setScaleMode(Client.ScreenCaptureRender, Client.Fill)
@@ -28,9 +28,6 @@ Item {
         previewComponent: Component {
             Oran7ScreenCaptureComponent {
                 renderObject: Client.ScreenCaptureRender
-                openScreenInfo: workspace.showScreenInfo
-                infoFontFamily: workspace.fontFamily
-                infoPixelSize: workspace.captionPixelSize
                 sourceSizeHint: Qt.size(workspace.previewSource.width || 0, workspace.previewSource.height || 0)
             }
         }

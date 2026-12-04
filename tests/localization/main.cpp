@@ -485,9 +485,30 @@ QtObject {
         check(preferences.selectDeveloperMode(false) && !minFrequency->isVisible() && !maxFrequency->isVisible(),
               "turning off developer mode hides the frequency controls immediately");
         spectrumGroup->setProperty("expand", false);
+        auto& coverWallTheme = Oran7Theme::instance();
+        check(coverWallTheme.resetComponentToken("Oran7CoverWall", "playingAccentColor"),
+              "restore the cover wall accent in the check profile before testing");
+        auto* coverWallHeading = item(musicItem, "coverWallSettingHeading");
+        check(coverWallHeading && coverWallHeading->setProperty("expand", true), "expand the actual cover wall settings");
+        check(QTest::qWaitFor([&] { return item(musicItem, "coverWallPlayingAccentColorGroup"); }, 3000),
+              "cover wall settings finish their lazy load");
+        auto* playingAccent = item(musicItem, "coverWallPlayingAccentColorGroup");
+        check(playingAccent && playingAccent->property("title").toString() == "Playback accent color"
+                  && playingAccent->property("checkedColor").value<QColor>() == QColor("#9ed4ff"),
+              "cover wall settings show the translated label and default light blue");
+        const auto maskBefore = coverWallTheme.Oran7CoverWall().value("maskColor");
+        const QColor customAccent("#71d9ce");
+        check(QMetaObject::invokeMethod(playingAccent, "colorReady", Q_ARG(QColor, customAccent))
+                  && playingAccent->property("checkedColor").value<QColor>() == customAccent
+                  && coverWallTheme.Oran7CoverWall().value("maskColor") == maskBefore,
+              "cover wall color picker commits the playback accent independently of the mask");
+        check(coverWallTheme.resetComponentToken("Oran7CoverWall", "playingAccentColor"),
+              "restore the check profile after editing the cover wall accent");
+        coverWallHeading->setProperty("expand", false);
         auto* playlistGroup = item(musicItem, "musicListViewSettings");
         check(playlistGroup && playlistGroup->setProperty("expand", true), "expand playlist appearance settings");
         auto& playlistTheme = Oran7Theme::instance();
+        check(playlistTheme.resetComponentTheme("Oran7MusicPlaylistView"), "start with the built-in playlist palette in the check profile");
         const auto mainGuiBefore = playlistTheme.Oran7MainGUI();
         playlistTheme.installComponentToken("Oran7MusicPlaylistView", "rowBackgroundColor", "#234567");
         QTest::qWait(350);
@@ -542,6 +563,33 @@ QtObject {
               "accent palette selection commits brighter cyan");
         check(playlistTheme.Oran7MusicPlaylistView().value("rowAccentColor").value<QColor>() == QColor("#22d3ee"),
               "accent palette selection restores default exactly");
+        auto* opacitySlider = item(musicItem, "playlistBackgroundOpacity");
+        auto* blurSwitch = item(musicItem, "playlistRowBlurSwitch");
+        check(opacitySlider && blurSwitch &&
+                  QMetaObject::invokeMethod(opacitySlider, "committed", Q_ARG(double, .6), Q_ARG(int, 0), Q_ARG(double, .6)),
+              "playlist background opacity submits through the settings panel");
+        QTest::mouseClick(&musicWindow, Qt::LeftButton, Qt::NoModifier,
+                          blurSwitch->mapToScene(QPointF(blurSwitch->width()/2, blurSwitch->height()/2)).toPoint());
+        check(blurSwitch->property("checked").toBool(), "playlist blur switch reflects the saved setting");
+        for (const auto& key : {QStringLiteral("rowBlurAmount"), QStringLiteral("rowBlurSaturation"),
+                                QStringLiteral("rowBlurContrast")})
+        {
+            auto* slider = item(musicItem, "playlist_" + key);
+            check(slider && QMetaObject::invokeMethod(slider, "committed", Q_ARG(double, .45),
+                                                       Q_ARG(int, 0), Q_ARG(double, .45)) &&
+                      playlistTheme.Oran7MusicPlaylistView().value(key).toDouble() == .45,
+                  "each blur slider saves its own playlist theme token");
+        }
+        const auto savedBackground = playlistTheme.Oran7MusicPlaylistView();
+        check(savedBackground.value("rowBackgroundOpacity").toDouble() == .6 &&
+                  savedBackground.value("rowBlurEnabled").toBool() && playlistTheme.Oran7MainGUI() == mainGuiBefore,
+              "playlist background controls save component-only settings");
+        playlistTheme.reloadTheme();
+        check(playlistTheme.Oran7MusicPlaylistView() == savedBackground,
+              "playlist background settings persist across a theme reload");
+        check(playlistTheme.resetComponentToken("Oran7MusicPlaylistView", "rowBlurEnabled") &&
+                  !blurSwitch->property("checked").toBool(),
+              "playlist blur switch follows later changes to the theme");
         musicWindow.hide();
         musicItem->setParentItem(nullptr);
         // 直接加载实际颜色组合，验证方块点击和浮层选择，不依赖主程序或真实配置。

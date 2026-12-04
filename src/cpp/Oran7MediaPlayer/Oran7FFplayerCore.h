@@ -13,6 +13,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 
 // 前向声明：仅指针成员引用，避免把平台头/第三方头泄漏进公共头
 struct ID3D11Device;
@@ -86,10 +87,12 @@ private:
     void stream_close();                                                                  // 控制ffplayer All stream close
     int  stream_component_open(int stream_index);                   //打开解码器、创建解码线程、初始化输出
     void stream_component_close(int stream_index);                 //关闭解码线程，释放解码器资源
-    int  stream_has_enough_packets(AVStream *st, int stream_id, PacketQueue *queue); //缓冲溢满等待判断
     int  video_refresh_thread();                                                      // video frame刷新线程启动入口
     void video_refresh(double *remaining_time);                         // video frame 刷新线程函数对象,由入口调用
     void check_play_finished();                                                       // 判断播放结束
+    void updateNetworkBuffering();
+    void setNetworkBufferingLocked(bool enabled);
+    void updateOutputPauseLocked();
     void stream_seek(int64_t pos, int64_t rel, int seek_by_bytes); // seek 请求 由公共接口 ffp_seek_to_l处理调用
 
     //==== 音视频同步 ====
@@ -118,8 +121,6 @@ private:
     /*更新视频时钟pts*/
     void update_video_pts(double pts, int64_t pos, int serial);
     int  toggle_pause_(int pause_on);                         //触发一次播放/暂停请求
-    void stream_update_pause_l();
-    void stream_toggle_pause_l(int pause_on);
 
     //==== 音频输出 ====
     int  audio_open(AVChannelLayout wanted_channel_layout,
@@ -145,28 +146,35 @@ private:
 
     // ================== PRIVATE Parameters ==================//
 
-    int paused = 0;              //播放器暂停状态标志
-    int pause_req = 0;         //上一次播放/暂停请求，用于再次启动时标志时钟应以实际数据的->pts更新
-    int auto_resume = 0;
-    int buffering_on = 0;
+    std::mutex outputPauseMutex;
+    bool userPaused = true;
+    bool buffering = false;
+    bool playedNetworkStream = false;
+    bool networkInput = false;
+    bool liveInput = false;
+    std::atomic_bool paused{true};
+    std::atomic_bool audioStarved{false};
+    std::atomic_bool resetVideoTimer{false};
+    std::atomic_bool inputFailed{false};
+    int64_t videoEmptySince = 0; // 仅视频刷新线程使用
+    double lastVideoFrameDuration = 0;
 
-    int step = 0;                       //逐帧单步运行，未启用
     int framedrop = -1;
     int frame_drops_late = 0;
     int m_videoDiscardedSerial = 0;
     int m_lastReportedDrops = 0;
     int64_t m_lastVideoReportUs = 0;
 
-    int eof = 0;                        //FFPlayer数据读取read_thread线程结束标志
-    bool Audio_EOF= false;    //音频流结束标志
-    bool Video_EOF= false;    // 视频流结束标志
-    int All_finished_ = 0;        // All stream END
+    std::atomic_bool eof{false};
+    std::atomic_bool Audio_EOF{false};
+    std::atomic_bool Video_EOF{false};
+    std::atomic_bool All_finished_{false};
 
 
     int av_sync_type = AV_SYNC_AUDIO_MASTER;// 音视频同步类型, 默认audio master
     Clock audclk;                               // 音频时钟
     Clock vidclk;                                // 视频时钟
-    double audio_clock = 0;             // 当前音频帧的PTS+当前帧Duration,单位秒
+    double audio_clock = NAN;           // 当前音频帧 PTS 加持续时间，单位秒
     int    audio_clock_serial;             // 播放序列，seek可改变此值, 解码后保存
     double last_frame_timer;           // 记录最后一帧视频的播放的时刻
     double max_frame_duration;    // 一帧最大间隔. above this, we consider the jump a timestamp discontinuity
@@ -175,8 +183,8 @@ private:
 
     FrameQueue pictq;             // 视频Frame队列
     FrameQueue sampq;          // 采样Frame队列
-    PacketQueue audioq;         // 音频packet队列
-    PacketQueue videoq;         // 视频packet队列
+    PacketQueue audioq{};       // 音频 packet 队列
+    PacketQueue videoq{};       // 视频 packet 队列
     std::atomic<int> abort_request{0};// 各个数据缓存队列退出请求标志
 
 
@@ -190,17 +198,18 @@ private:
     Oran7FFmpegDecoderCore auddec;             // 音频解码器
     Oran7FFmpegDecoderCore viddec;              // 视频解码器
 
-    std::thread *read_thread_;                             //数据读取线程,函数对象
+    std::thread *read_thread_ = nullptr;                    // 数据读取线程
     std::thread *video_refresh_thread_ = NULL; //视频刷新线程，函数对象
+    std::thread *network_tick_thread_ = nullptr; // 纯音频网络流的缓冲状态 tick
 
-    char *input_filename_;                                  //播放文件资源，总链接(Local Path / Network Url)
+    char *input_filename_ = nullptr;                       // 播放文件资源
 
 
     bool sureHaveVideo=false;                          // 是否启用video stream（music player for false）
     std::function<int(const Frame * , AVFrame *)> video_refresh_callback_ = NULL; // 外部视频刷新线程回调函数对象，由外部约定
 
 
-    int64_t seek_req = 0;
+    std::atomic_bool seek_req{false};
     int64_t seek_rel = 10;
     int64_t seek_flags = 0;
     int64_t seek_pos = 0;  // seek的位置
@@ -225,7 +234,7 @@ private:
     unsigned int audio_buf1_size = 0;    // 申请到的音频缓冲区audio_buf1的实际尺寸
     unsigned int audio_sonic_buf_size = 0; // 申请到的音频缓冲区audio_sonic_buf的实际尺寸
     unsigned int audio_dsp_buf_size = 0;   // 申请到的音频缓冲区audio_dsp_buf的实际尺寸
-    int audio_buf_index = 0;                  // 更新拷贝位置 当前音频帧中已拷入SDL音频缓冲区
+    int audio_buf_index = 0;                  // 当前音频帧中已拷入 SDL 音频缓冲区的字节数
 
     // A0-3：浮点/整数音量斜坡；目标来自 audio_volume（0…SDL_MIX_MAXVOLUME）。
     Oran7AudioVolumeRamp audio_volume_ramp_;

@@ -29,6 +29,7 @@ class D3D11VideoRenderNode : public QSGRenderNode
     QRectF rect() const override { return m_rect; }
 
   private:
+    friend class Oran7RenderResourceProbe;
     struct Vertex
     {
         float x, y, u, v;
@@ -49,6 +50,7 @@ class D3D11VideoRenderNode : public QSGRenderNode
     struct Oran7RenderPass
     {
         QRhiRenderTarget* target = nullptr; // 只比较身份，不跨帧解引用。
+        quint64 lastFrame = 0;
         int samples = 1;
         std::unique_ptr<QRhiRenderPassDescriptor> descriptor;
         std::unique_ptr<QRhiBuffer> uniform;

@@ -1,7 +1,9 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include "D3d11Videoitem.h"
+#include "Oran7D3D11DeviceSharing.h"
 #include "Oran7HdrWindowOutput.h"
+#include "Oran7WindowFrameTrace.h"
 #include <QQuickWindow>
 #include <QQuickStyle>
 #include <QQuickImageProvider>
@@ -10,6 +12,7 @@
 #include <QQmlContext>
 #include <QStandardPaths>
 #include "Oran7CoverNetworkFactory.h"
+#include "Oran7CoverPngProvider.h"
 #include <memory>
 
 #include "Oran7GlobalEventFilter.h"
@@ -109,6 +112,11 @@ ConfigRET Config_AppConfigManager_Save(QQmlApplicationEngine& engine);
 #undef main
 int main(int argc, char* argv[])
 {
+#if defined(Q_OS_WIN) && defined(__MINGW32__) && QT_VERSION == QT_VERSION_CHECK(6, 7, 3)
+    // 此工具链现场多次在线程退出的 PcreJitStack 析构处异常，Windows 异常报告会暂停整个进程。
+    // 在任何正则首次使用前关闭 JIT；普通匹配、歌词解析和日志脱敏继续生效。升级 Qt 后复核。
+    qputenv("QT_ENABLE_REGEXP_JIT", "0");
+#endif
 #ifdef _WIN32
     SetConsoleOutputCP(CP_UTF8);
 #endif
@@ -180,6 +188,9 @@ int main(int argc, char* argv[])
     QQuickWindow::setTextRenderType(QQuickWindow::QtTextRendering);
     QQuickStyle::setStyle("Fusion");
 
+    // 引擎和全部窗口先析构，再释放辅助窗口借用的 D3D11 设备引用。
+    Oran7D3D11DeviceSharing graphicsDeviceSharing;
+
     // Qt 默认 backend-->Windows : D3D11
     INFO_LOG << "Graphics API:" << QQuickWindow::graphicsApi();
 
@@ -193,12 +204,31 @@ int main(int argc, char* argv[])
     bool configurationRestored = false;
     Oran7CoverNetworkFactory coverNetworkFactory(
         QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/qml-covers-v1");
+    std::unique_ptr<Oran7WindowFrameTrace> coverWallTrace;
+    if (qEnvironmentVariableIntValue("ORAN7_COVER_WALL_TRACE") == 1
+        || app.arguments().contains(QStringLiteral("--cover-wall-layout-trace")))
+        coverWallTrace = std::make_unique<Oran7WindowFrameTrace>(
+            qEnvironmentVariable("ORAN7_COVER_WALL_FRAME_LOG"), Oran7WindowFrameTrace::Mode::CoverWall);
+    std::unique_ptr<Oran7WindowFrameTrace> playlistTrace;
+    if (app.arguments().contains(QStringLiteral("--playlist-frame-trace")))
+        playlistTrace = std::make_unique<Oran7WindowFrameTrace>(
+            qEnvironmentVariable("ORAN7_PLAYLIST_FRAME_LOG"), Oran7WindowFrameTrace::Mode::Playlist);
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("Oran7CoverWallLayoutTiming"), coverWallTrace.get());
+    engine.rootContext()->setContextProperty(QStringLiteral("Oran7PlaylistFrameTiming"), playlistTrace.get());
     engine.setNetworkAccessManagerFactory(&coverNetworkFactory);
+    Oran7CoverPngProvider::install(engine);
     uiPreferences.attachEngine(&engine);
     QQmlEngine::setObjectOwnership(&uiPreferences, QQmlEngine::CppOwnership);
     engine.rootContext()->setContextProperty("Oran7UiPreferences", &uiPreferences);
     startup = std::make_unique<Oran7StartupCoordinator>(engine);
+    // QObject parent 不等于 applicationEngine 的受管根对象；须早于引擎析构，
+    // 否则 ShaderEffect 释放时仍会读取已经回收的 QML 自定义属性。
+    const auto releaseMainUi = qScopeGuard(
+        [&]
+        {
+            startup->releaseMainWindow();
+        });
     qmlRegisterType<Oran7StartupActivityItem>("Oran7Startup", 1, 0, "Oran7StartupActivityItem");
     QQmlEngine::setObjectOwnership(startup.get(), QQmlEngine::CppOwnership);
     engine.rootContext()->setContextProperty("Oran7Startup", startup.get());

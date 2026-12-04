@@ -1,4 +1,5 @@
 #include "D3d11Videoitem.h"
+#include "D3d11VideoRenderNode.h"
 #include "Oran7CaptureTextureSlot.h"
 #include <QGuiApplication>
 #include <QQuickGraphicsDevice>
@@ -9,13 +10,38 @@
 #include <QQmlContext>
 #include <QSignalSpy>
 #include <QTest>
+#include <private/qquickitem_p.h>
+#include <QSet>
 #include <rhi/qrhi.h>
 #include <thread>
 #include <atomic>
 #include <cstdio>
+#include <cstring>
+#include <cmath>
 #include <cstdlib>
 
 static int checks = 0;
+// 只读检查生产节点的资源身份，不在运行程序中增加统计或逐帧日志。
+class Oran7RenderResourceProbe
+{
+  public:
+    static quint64 pipeline(D3D11VideoItem* item)
+    {
+        auto* node = static_cast<D3D11VideoRenderNode*>(QQuickItemPrivate::get(item)->paintNode);
+        return node && node->m_activePass ? node->m_activePass->pipeline->globalResourceId() : 0;
+    }
+    static bool hasCpuStaging(D3D11VideoItem* item)
+    {
+        auto* node = static_cast<D3D11VideoRenderNode*>(QQuickItemPrivate::get(item)->paintNode);
+        return node && bool(node->m_cpuFrame);
+    }
+    static bool hasVideoResources(D3D11VideoItem* item)
+    {
+        auto* node = static_cast<D3D11VideoRenderNode*>(QQuickItemPrivate::get(item)->paintNode);
+        return node && (node->m_rgbaTex || node->m_chromaTex || node->m_cpuFrame || node->m_dev ||
+                        node->m_ctx || node->m_rhiTex || !node->m_passes.empty());
+    }
+};
 static void check(bool ok, const char* label)
 {
     if (!ok)
@@ -66,6 +92,14 @@ static void mailboxChecks()
     check(delivery.infoChanged && delivery.sizeChanged && delivery.info.decodeDevice == "synthetic" &&
               delivery.sourceSize == delivery.info.srcSize,
           "whole info snapshot and source size agree");
+    mailbox.submit(cpuFrame(8, 8, Qt::red));
+    const auto retainedSerial = mailbox.releaseSerial();
+    mailbox.discardPending();
+    const auto discarded = mailbox.take();
+    check(!discarded.frame && !discarded.clear && mailbox.releaseSerial() == retainedSerial,
+          "retiring a player drops pending frames without clearing retained GPU output");
+    mailbox.publish(current, info);
+    check(!mailbox.drain().infoChanged, "retired player metadata cannot reach the current GUI snapshot");
     auto slot = std::make_shared<Oran7CaptureTextureSlot>();
     auto* leased = oran7MakeCaptureFrame(slot, 8, 8);
     check(leased && slot.use_count() == 2, "capture frame retains texture slot lease");
@@ -152,9 +186,9 @@ int main(int argc, char** argv)
     item->setContentRect(QRectF(0, 0, 80, 60));
     QSignalSpy sizes(item.get(), &D3D11VideoItem::sourceSizeChanged);
     QSignalSpy info(item.get(), &D3D11VideoItem::sendVideoFrameInfo);
-    const auto render = [&]
+    const auto render = [&](bool processEvents = true)
     {
-        QCoreApplication::processEvents();
+        if (processEvents) QCoreApplication::processEvents();
         control.polishItems();
         control.beginFrame();
         control.sync();
@@ -176,6 +210,40 @@ int main(int argc, char** argv)
           "software frame draws at transformed item position via QRhi");
     QCoreApplication::processEvents();
     check(sizes.count() == 1 && info.count() == 1, "prepared frame publishes first complete GUI snapshot");
+    check(item->frameInfo().value("srcWidth").toInt() == 16 && item->frameInfo().value("srcHeight").toInt() == 12,
+          "scene preview can read the latest frame metadata");
+    check(!Oran7RenderResourceProbe::hasCpuStaging(item.get()),
+          "native-layout BGRA uploads without a redundant full-frame CPU staging copy");
+    auto* nv12 = av_frame_alloc();
+    nv12->format = AV_PIX_FMT_NV12;
+    nv12->width = 16;
+    nv12->height = 12;
+    nv12->color_range = AVCOL_RANGE_MPEG;
+    nv12->colorspace = AVCOL_SPC_BT709;
+    check(av_frame_get_buffer(nv12, 32) >= 0, "allocate padded NV12 upload fixture");
+    for (int y = 0; y < 12; ++y) std::memset(nv12->data[0] + y * nv12->linesize[0], 126, 16);
+    for (int y = 0; y < 6; ++y) std::memset(nv12->data[1] + y * nv12->linesize[1], 128, 16);
+    item->submitFrame(nv12);
+    image = render();
+    check(std::abs(image.pixelColor(64, 48).red() - 128) <= 2 &&
+              !Oran7RenderResourceProbe::hasCpuStaging(item.get()),
+          "native NV12 planes keep range and padded stride without CPU staging");
+    auto* inverted = cpuFrame(16, 12, Qt::red);
+    for (int y = 6; y < 12; ++y)
+        for (int x = 0; x < 16; ++x)
+        {
+            auto* p = inverted->data[0] + y * inverted->linesize[0] + x * 4;
+            p[0] = 255;
+            p[2] = 0;
+        }
+    inverted->data[0] += 11 * inverted->linesize[0];
+    inverted->linesize[0] = -inverted->linesize[0];
+    item->submitFrame(inverted);
+    image = render();
+    check(image.pixelColor(64, 30).blue() > 245 && image.pixelColor(64, 66).red() > 245,
+          "negative-stride frame retains correct vertical orientation through conversion fallback");
+    item->submitFrame(cpuFrame(16, 12, Qt::red));
+    image = render();
     image.save(QStringLiteral(ORAN7_TEST_ARTIFACT_DIR) + "/qrhi-red.png");
     // opacity、Fit 留边与场景裁剪由真实 QRhi 输出验证。
     item->setOpacity(0.5);
@@ -186,7 +254,52 @@ int main(int argc, char** argv)
     item->setContentRect(QRectF(0, 10, 80, 40));
     image = render();
     check(image.pixelColor(64, 22).red() < 5 && image.pixelColor(64, 48).red() > 245, "Fit content geometry preserved");
+    const auto submitDuringResize = item->frameSubmitter();
+    const auto geometryPipeline = Oran7RenderResourceProbe::pipeline(item.get());
+    // 模拟原生窗口缩放：新几何已生效，但排队的 GUI 帧通知尚未处理。
+    // prepare() 仍须直接取得最新视频帧，不能等待拖拽结束后再刷新。
+    for (int n = 0; n < 16; ++n)
+    {
+        const QSizeF bounds(64 + n, 44 + n);
+        item->setSize(bounds);
+        item->setContentRect(QRectF(QPointF(), bounds));
+        const QColor expected = n % 2 ? Qt::green : Qt::blue;
+        std::thread producer([&] { submitDuringResize(cpuFrame(16, 12, expected)); });
+        producer.join();
+        image = render(false);
+        const QPoint center(24 + int(bounds.width()/2), 18 + int(bounds.height()/2));
+        check(image.pixelColor(center) == expected, "continuous resize draws the newest frame before GUI notification delivery");
+        check(image.pixelColor(24 + int(bounds.width()) + 2, center.y()) == QColor(Qt::black),
+              "video geometry follows every resize step without a frozen old edge");
+        check(Oran7RenderResourceProbe::pipeline(item.get()) == geometryPipeline,
+              "geometry-only resize keeps existing source bindings and pipeline");
+    }
+    item->setSize(QSizeF(80, 60));
+    item->setContentRect(QRectF(0, 10, 80, 40));
+    // 模拟窗口/离屏层缩放时替换兼容 render target；源纹理尺寸保持不变。
+    QSet<quint64> resizePipelines;
+    QElapsedTimer resizeClock;
+    resizeClock.start();
+    for (int n = 0; n < 24; ++n)
+    {
+        window.setRenderTarget({});
+        auto replacement = std::unique_ptr<QRhiTextureRenderTarget>(rhi->newTextureRenderTarget(description));
+        replacement->setRenderPassDescriptor(pass.get());
+        check(replacement->create(), "replacement target remains render-pass compatible");
+        target = std::move(replacement);
+        window.setRenderTarget(QQuickRenderTarget::fromRhiRenderTarget(target.get()));
+        const QColor expected = n % 2 ? Qt::green : Qt::blue;
+        item->submitFrame(cpuFrame(16, 12, expected));
+        image = render(false);
+        check(image.pixelColor(64, 48) == expected, "target replacement keeps live frame and geometry correct");
+        resizePipelines.insert(Oran7RenderResourceProbe::pipeline(item.get()));
+    }
+    std::fprintf(stderr, "RESIZE_RESOURCES: compatible_target_pipelines=%d elapsed_ms=%lld\n",
+                 int(resizePipelines.size()), resizeClock.elapsed());
+    check(resizePipelines.size() == 1 && !resizePipelines.contains(0),
+          "compatible target replacement reuses one video pipeline across frames");
     item->renderBlackFrame();
+    check(item->frameInfo().isEmpty(), "clearing the frame also clears the preview metadata");
     image = render();
     image.save(QStringLiteral(ORAN7_TEST_ARTIFACT_DIR) + "/qrhi-clear.png");
     check(image.pixelColor(64, 48).red() < 5, "stop clears queued frame and GPU target");
@@ -195,6 +308,8 @@ int main(int argc, char** argv)
     item->setVisible(false);
     item->renderBlackFrame();
     render();
+    check(!Oran7RenderResourceProbe::hasVideoResources(item.get()),
+          "hidden stopped preview releases retained video textures and device references at frame end");
     item->setVisible(true);
     item->submitFrame(cpuFrame(32, 24, Qt::blue));
     image = render();

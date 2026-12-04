@@ -94,6 +94,15 @@ class Oran7VideoFrameMailbox
         m_fpsClock.invalidate();
         notifyLocked();
     }
+    void discardPending()
+    {
+        QMutexLocker lock(&m_mutex);
+        ++m_epoch;
+        m_frame.reset();
+        m_delivery = {};
+        // 取消旧播放代际的在途帧，保留节点已经显示的画面；清屏仍由 clear() 显式执行。
+        m_infoClock.invalidate();
+    }
     quint64 releaseSerial() const { return m_releaseSerial.load(std::memory_order_acquire); }
     Packet take()
     {

@@ -39,6 +39,7 @@ Rectangle {
         objectName: "startupClose"
         anchors.top: parent.top; anchors.right: parent.right; anchors.margins: 14
         width: 30; height: 30
+        hoverEnabled: true
         Accessible.name: qsTranslate("Oran7Ui", "退出")
         onClicked: root.cancelRequested()
         contentItem: Item {
@@ -58,7 +59,6 @@ Rectangle {
             radius: 9
             color: closeButton.down ? "#f2dfe3" : closeButton.hovered ? "#f7ebee" : "transparent"
             border.color: closeButton.activeFocus ? root.accentColor : "transparent"
-            Behavior on color { ColorAnimation { duration: 130 } }
         }
     }
     Column {

@@ -26,9 +26,12 @@ Rectangle {
     property int headingPixelSize: 17
     property int captionPixelSize: 13
     readonly property var session: controller && controller.liveSession ? controller.liveSession : null
-    readonly property bool busy: live ? !!session && session.busy : !!controller && controller.recordingBusy
-    readonly property string sessionState: live ? (session ? session.state : "Idle") : (controller ? controller.recordingState : "Idle")
-    readonly property string error: live ? (session ? session.error : "") : (controller ? controller.recordingError : "")
+    readonly property bool busy: live ? (!!controller && controller.liveBusy === true) || (!!session && session.busy)
+        : !!controller && controller.recordingBusy
+    readonly property string sessionState: live ? (busy && session && !session.busy ? "Preparing"
+        : session ? session.state : "Idle") : (controller ? controller.recordingState : "Idle")
+    readonly property string error: live ? (sessionState !== "Preparing" && session ? session.error : "")
+        : (controller ? controller.recordingError : "")
     implicitHeight: 110
     gradient: Gradient {
         orientation: Gradient.Horizontal
@@ -95,7 +98,8 @@ Rectangle {
         Label {
             Layout.fillWidth: true; Layout.minimumWidth: 0
             text: root.error ? qsTranslate("Oran7Ui",root.error)
-                : root.live ? (root.sessionState === "Connecting" ? qsTranslate("Oran7Ui", "正在连接推流服务器…")
+                : root.live ? (root.sessionState === "Preparing" ? qsTranslate("Oran7Ui", "正在准备编码器与输出…")
+                    : root.sessionState === "Connecting" ? qsTranslate("Oran7Ui", "正在连接推流服务器…")
                     : root.sessionState === "Streaming" ? Math.floor((root.session.statistics.elapsedMs || 0)/1000) + "s  /  " + Math.round(root.session.statistics.bitrateKbps || 0) + " kbps"
                     : root.sessionState === "Stopping" ? qsTranslate("Oran7Ui", "正在停止推流…") : "H.264 / AAC · RTMP")
                 : root.sessionState === "Preparing" ? qsTranslate("Oran7Ui", "正在准备编码器与输出…")
@@ -120,7 +124,7 @@ Rectangle {
                 destructive: !root.violetSkin && root.live && root.busy
                 accentColor: root.accentColor; textColor: root.textColor; dangerColor: root.errorColor
                 surfaceColor: root.actionColor; hoverColor: root.hoverColor; borderColor: root.borderColor
-                text: root.live ? (root.busy ? (root.sessionState === "Stopping" ? qsTranslate("Oran7Ui", "正在停止推流…") : root.sessionState === "Connecting" ? qsTranslate("Oran7Ui", "取消连接") : qsTranslate("Oran7Ui", "停止推流")) : qsTranslate("Oran7Ui", "开始推流"))
+                text: root.live ? (root.busy ? (root.sessionState === "Stopping" ? qsTranslate("Oran7Ui", "正在停止推流…") : root.sessionState === "Connecting" || root.sessionState === "Preparing" ? qsTranslate("Oran7Ui", "取消连接") : qsTranslate("Oran7Ui", "停止推流")) : qsTranslate("Oran7Ui", "开始推流"))
                     : root.sessionState === "Preparing" ? qsTranslate("Oran7Ui", "正在准备…") : qsTranslate("Oran7Ui", "开始录制")
                 enabled: root.live ? root.session && (root.busy ? root.sessionState !== "Stopping" : root.controller.previewBusy !== true && !root.pageState.applying && !(root.controller.recordingBusy && Number(root.pageState.outputSaved.mode) !== 0)) : !root.pageState.outputBusy
                 onClicked: {

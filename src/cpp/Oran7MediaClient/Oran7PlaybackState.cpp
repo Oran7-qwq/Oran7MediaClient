@@ -42,6 +42,7 @@ bool Oran7PlaybackState::completeTrackDetails(quint64 revision, const QString& a
 void Oran7PlaybackState::beginOpening(const QString& source)
 {
     Q_ASSERT(QThread::currentThread() == thread());
+    setBuffering(false);
     if (m_source != source) { m_source = source; emit sourceChanged(); }
     if (!m_error.isEmpty()) { m_error.clear(); emit errorChanged(); }
     setPosition(0);
@@ -52,9 +53,18 @@ void Oran7PlaybackState::beginOpening(const QString& source)
 void Oran7PlaybackState::setState(State state)
 {
     Q_ASSERT(QThread::currentThread() == thread());
+    if (state == Idle || state == Ended || state == Error) setBuffering(false);
     if (m_state == state) return;
     m_state = state;
     emit stateChanged();
+}
+
+void Oran7PlaybackState::setBuffering(bool buffering)
+{
+    Q_ASSERT(QThread::currentThread() == thread());
+    if (m_buffering == buffering) return;
+    m_buffering = buffering;
+    emit bufferingChanged();
 }
 
 void Oran7PlaybackState::beginSeek(qint64 positionMs)

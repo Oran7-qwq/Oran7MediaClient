@@ -22,6 +22,8 @@ Item {
     property color handleColor: "#f4efff"
     property color handleBorderColor: "#514887"
     readonly property size sourceSize: preview.item ? (preview.item.previewSourceSize ?? sourceSizeHint) : sourceSizeHint
+    readonly property var frameInfo: previewAvailable && !layerRemoved && !sourceHidden
+        ? preview.item?.previewFrameInfo ?? null : null
     readonly property size encodingSize: outputSize.width > 0 && outputSize.height > 0 ? outputSize
         : Qt.size(2 * Math.floor(sourceSize.width / 2), 2 * Math.floor(sourceSize.height / 2))
     readonly property rect outputRect: {
@@ -186,13 +188,9 @@ Item {
     }
 
     function placeNewLayer() {
-        const base = defaultRect()
-        if (base.width <= 0 || base.height <= 0)
-            return
-        const w = base.width * 0.56
-        const h = base.height * 0.56
-        const b = outputRect
-        saveGeometry(b.x + (b.width - w) * 0.75, b.y + (b.height - h) * 0.68, w, h)
+        // 新源与工具栏“重置”一致，始终按原始比例居中适应画布。
+        fillPreview = false
+        resetLayer()
     }
 
     function resetGeometry() {
@@ -426,13 +424,6 @@ Item {
                 opacity: root.previewAvailable ? 1 : 0
             }
         }
-    }
-
-    Binding {
-        target: preview.item && preview.item.previewInfo ? preview.item.previewInfo : null
-        property: "parent"
-        value: viewport
-        when: target !== null
     }
 
     Canvas {

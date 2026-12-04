@@ -35,7 +35,7 @@ endfunction()
 
 foreach(suite IN ITEMS rtmp qqmusic network state track-model ncm transport library lyrics resolver playback audio-dsp audio-visualizer video-workspace
         facade render-bridge render-sync capture-bridge config recording-workspace playlist settings-animation
-        startup capture-recovery capture-conversion recording pure qml-module logging credentials theme localization)
+        startup capture-recovery capture-conversion recording pure qml-module logging credentials theme localization ui-resume)
     add_subdirectory("${suite}")
     oran7_register_checks("${suite}")
 endforeach()

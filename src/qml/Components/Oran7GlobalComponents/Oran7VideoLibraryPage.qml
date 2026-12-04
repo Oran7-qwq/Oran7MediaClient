@@ -306,7 +306,6 @@ Rectangle {
                                     : tab.hovered ? "#153c495e" : "transparent"
                                 border.color: root.selectedTab === tab.index
                                     ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.35) : "transparent"
-                                Behavior on color { ColorAnimation { duration: 140 } }
                             }
                             onClicked: root.selectedTab = index
                         }
@@ -352,7 +351,6 @@ Rectangle {
                             }
                             border.color: rowMouse.containsMouse
                                 ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.45) : "#304e5b6c"
-                            Behavior on border.color { ColorAnimation { duration: 160 } }
                             Rectangle {
                                 anchors.right: parent.right; anchors.top: parent.top
                                 anchors.rightMargin: 16; anchors.topMargin: 8

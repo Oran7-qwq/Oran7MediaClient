@@ -18,11 +18,24 @@
 #include <QTcpServer>
 #include <QUuid>
 #include <QWebSocket>
+#include <utility>
+
+namespace {
+constexpr int browserStartupTimeoutMs = 20000;
+constexpr int browserReconnectTimeoutMs = 2000;
+}
 
 WebLoginController::WebLoginController(NcmSession* session, NcmUserApi* userApi, QObject* parent)
+    : WebLoginController(session, userApi, QString(), parent)
+{
+}
+
+WebLoginController::WebLoginController(NcmSession* session, NcmUserApi* userApi, QString browserExecutable,
+                                       QObject* parent)
     : QObject(parent)
     , m_session(session)
     , m_userApi(userApi)
+    , m_browserExecutable(std::move(browserExecutable))
     , m_browser(new QProcess(this))
     , m_nam(new QNetworkAccessManager(this))
     , m_ws(new QWebSocket)
@@ -42,18 +55,14 @@ WebLoginController::WebLoginController(NcmSession* session, NcmUserApi* userApi,
     m_cookieTimer->setInterval(1500);
     m_verifyTimer->setInterval(5000);
     m_verifyTimer->setSingleShot(true);
-    m_probeTimeoutTimer->setInterval(20000);
     m_probeTimeoutTimer->setSingleShot(true);
     connect(m_probeTimeoutTimer, &QTimer::timeout, this, [this]() {
-        // 20 秒仍未连上 CDP：判定为无法连接浏览器调试通道
-        if (!(m_ws && m_ws->state() == QAbstractSocket::ConnectedState)
-            && (m_state == WebLoginState::StartingBrowser || m_state == WebLoginState::WaitingLogin)) {
-            m_probeTimer->stop();
-            setState(WebLoginState::Error);
-            setStatus(QStringLiteral("无法连接浏览器调试通道，请确认浏览器已打开"));
-            emit loginFailed(QStringLiteral("无法连接浏览器调试通道，请确认浏览器已打开"));
-            cleanupBrowser();
-        }
+        if (!waitingForBrowser() || m_ws->state() == QAbstractSocket::ConnectedState)
+            return;
+        if (m_state == WebLoginState::WaitingLogin || m_browser->state() == QProcess::NotRunning)
+            cancel();
+        else
+            finish(false, {}, QStringLiteral("无法连接浏览器调试通道，请确认浏览器已打开"));
     });
 
     connect(m_browser, &QProcess::started, this, &WebLoginController::onBrowserStarted);
@@ -95,18 +104,15 @@ void WebLoginController::setStatus(const QString& t)
 
 void WebLoginController::start()
 {
-    if (m_state == WebLoginState::StartingBrowser
-        || m_state == WebLoginState::WaitingLogin
-        || m_state == WebLoginState::Captured)
+    if (waitingForBrowser() || m_state == WebLoginState::Captured)
         return;
 
     cleanupBrowser();
     m_captured = false;
     m_verified = false;
     m_cookieCmdId = 0;
-    m_wsUrl.clear();
 
-    const QString browser = findBrowserExecutable();
+    const auto browser = m_browserExecutable.isEmpty() ? findBrowserExecutable() : m_browserExecutable;
     if (browser.isEmpty()) {
         setState(WebLoginState::Error);
         setStatus(QStringLiteral("未找到 Edge/Chrome 浏览器"));
@@ -126,6 +132,7 @@ void WebLoginController::start()
          << QStringLiteral("--user-data-dir=%1").arg(m_tempProfileDir)
          << QStringLiteral("--no-first-run")
          << QStringLiteral("--no-default-browser-check")
+         << QStringLiteral("--disable-background-mode")
          << QStringLiteral("--disable-popup-blocking")
          << QStringLiteral("https://music.163.com/login");
 
@@ -147,48 +154,66 @@ void WebLoginController::onBrowserStarted()
 {
     // 浏览器已启动，开始轮询 CDP /json 取调试地址
     m_probeTimer->start();
-    m_probeTimeoutTimer->start();
+    m_probeTimeoutTimer->start(browserStartupTimeoutMs);
 }
 
 void WebLoginController::onBrowserFinished(int exitCode, QProcess::ExitStatus status)
 {
     Q_UNUSED(exitCode);
+    if (m_cleaningUp || !waitingForBrowser())
+        return;
     NETWORK_LOG << "WebLoginController: browser exited status=" << status;
-    // 注意：Edge 单例转发时，msedge.exe 启动器会立即退出(把参数转给已运行实例)，
-    // 但浏览器窗口由现有实例打开、登录流程仍可继续。因此不在这里立即判定失败，
-    // 而是继续探测 CDP；只有 m_probeTimeoutTimer 超时才报错。
-    if (m_state == WebLoginState::WaitingLogin || m_state == WebLoginState::StartingBrowser) {
-        if (!(m_ws && m_ws->state() == QAbstractSocket::ConnectedState))
-            m_probeTimer->start();   // 浏览器进程退出，继续尝试连调试通道
-    }
+    // 启动器退出后仍可能由另一个浏览器进程接管，给调试连接留出短暂恢复时间。
+    if (m_ws->state() != QAbstractSocket::ConnectedState)
+        retryBrowserProbe();
 }
 
 void WebLoginController::onBrowserError()
 {
-    if (m_state == WebLoginState::StartingBrowser) {
-        m_probeTimer->stop();
-        setState(WebLoginState::Error);
-        setStatus(QStringLiteral("浏览器启动失败"));
-        emit loginFailed(QStringLiteral("浏览器启动失败"));
-    }
+    if (!m_cleaningUp && m_state == WebLoginState::StartingBrowser)
+        finish(false, {}, QStringLiteral("浏览器启动失败"));
+}
+
+bool WebLoginController::waitingForBrowser() const
+{
+    return m_state == WebLoginState::StartingBrowser || m_state == WebLoginState::WaitingLogin;
+}
+
+void WebLoginController::retryBrowserProbe()
+{
+    if (m_cleaningUp || !waitingForBrowser())
+        return;
+    m_cookieTimer->stop();
+    m_cookieCmdId = 0;
+    // 断开与错误可能成对到达，重试不能反复把截止时刻往后推。
+    if (!m_probeTimeoutTimer->isActive() ||
+        (m_browser->state() == QProcess::NotRunning &&
+         m_probeTimeoutTimer->remainingTime() > browserReconnectTimeoutMs))
+        m_probeTimeoutTimer->start(browserReconnectTimeoutMs);
+    if (!m_probeTimer->isActive())
+        m_probeTimer->start();
+    setStatus(QStringLiteral("浏览器调试通道重连中..."));
 }
 
 void WebLoginController::probeTargets()
 {
-    if (m_ws && m_ws->state() == QAbstractSocket::ConnectedState) {
-        m_probeTimer->stop();
+    if (!waitingForBrowser() || m_probeReply || m_ws->state() != QAbstractSocket::UnconnectedState)
         return;
-    }
-
     QNetworkRequest req(QUrl(QStringLiteral("http://127.0.0.1:%1/json").arg(m_port)));
     req.setTransferTimeout(3000);
     QNetworkReply* reply = m_nam->get(req);
+    m_probeReply = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply]() { onProbeReply(reply); });
 }
 
 void WebLoginController::onProbeReply(QNetworkReply* reply)
 {
     reply->deleteLater();
+    if (reply != m_probeReply)
+        return;
+    m_probeReply.clear();
+    if (!waitingForBrowser() || m_ws->state() != QAbstractSocket::UnconnectedState)
+        return;
     if (reply->error() != QNetworkReply::NoError)
         return;
 
@@ -205,20 +230,18 @@ void WebLoginController::onProbeReply(QNetworkReply* reply)
         const QString wsUrl = t.value("webSocketDebuggerUrl").toString();
         if (!wsUrl.isEmpty()
             && (url.contains("music.163.com") || url.contains("163.com"))) {
-            m_wsUrl = wsUrl;
-            break;
+            m_probeTimer->stop();
+            NETWORK_LOG << "WebLoginController: cdp target found, connecting...";
+            m_ws->open(QUrl(wsUrl));
+            return;
         }
-    }
-
-    if (!m_wsUrl.isEmpty()) {
-        m_probeTimer->stop();
-        NETWORK_LOG << "WebLoginController: cdp target found, connecting...";
-        m_ws->open(QUrl(m_wsUrl));
     }
 }
 
 void WebLoginController::onWsConnected()
 {
+    if (m_cleaningUp || !waitingForBrowser())
+        return;
     NETWORK_LOG << "WebLoginController: cdp websocket connected";
     m_probeTimer->stop();
     m_probeTimeoutTimer->stop();
@@ -236,20 +259,8 @@ void WebLoginController::onWsConnected()
 
 void WebLoginController::onWsDisconnected()
 {
-    if (m_cleaningUp)
-        return;
-    NETWORK_LOG << "WebLoginController: cdp websocket disconnected";
-    m_cookieTimer->stop();
-    // 登录过程中页面 target 可能因导航/进程替换而断开：
-    // 若尚未捕获凭据，重新探测并重连到新的 target
-    if (m_captured) {
-        // 已捕获凭据，交给 verifyAndFinish/verifyTimer 收尾，不再重连
-    } else if (m_state == WebLoginState::WaitingLogin
-               || m_state == WebLoginState::StartingBrowser) {
-        m_wsUrl.clear();
-        m_probeTimer->start();
-        setStatus(QStringLiteral("浏览器已连接，等待登录..."));
-    }
+    // 已取得登录结果时，后续验证独立于浏览器连接。
+    retryBrowserProbe();
 }
 
 void WebLoginController::sendCdp(int id, const QString& method, const QJsonObject& params)
@@ -274,6 +285,8 @@ void WebLoginController::pollCookies()
 
 void WebLoginController::onWsTextMessage(const QString& message)
 {
+    if (m_state != WebLoginState::WaitingLogin || !m_cookieCmdId)
+        return;
     const QJsonDocument doc = QJsonDocument::fromJson(message.toUtf8());
     if (!doc.isObject())
         return;
@@ -369,17 +382,9 @@ void WebLoginController::finish(bool success, const QString& nickname, const QSt
 
 void WebLoginController::onWsError()
 {
-    if (m_cleaningUp)
-        return;
-    NETWORK_LOG << "WebLoginController: cdp websocket error, state=" << m_ws->state();
-    m_cookieTimer->stop();
-
-    // 连接失败时重试探测，而不是直接判死（可能只是首次握手抖动）
-    if (m_state == WebLoginState::WaitingLogin || m_state == WebLoginState::StartingBrowser) {
-        m_wsUrl.clear();
-        m_probeTimer->start();
-        setStatus(QStringLiteral("浏览器调试通道重连中..."));
-    }
+    if (!m_cleaningUp && waitingForBrowser() && m_ws->state() == QAbstractSocket::ConnectedState)
+        m_ws->abort();
+    retryBrowserProbe();
 }
 
 void WebLoginController::cleanupBrowser()
@@ -391,6 +396,10 @@ void WebLoginController::cleanupBrowser()
     m_verifyTimer->stop();
     m_probeTimeoutTimer->stop();
     m_cookieCmdId = 0;
+    const auto probeReply = m_probeReply;
+    m_probeReply.clear();
+    if (probeReply)
+        probeReply->abort();
 
     // 注意：不要 m_ws->disconnect(this)！构造函数里连的 connected/textMessageReceived/
     // errorOccurred 信号是终身连接，一旦断开后续就再也收不到回调。

@@ -2,6 +2,9 @@
 #include "Oran7ProcessLoadMonitor.h"
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QQmlPropertyMap>
 #include <QQuickWindow>
 #include <QQuickItem>
@@ -15,6 +18,17 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+
+class Oran7MonitorSnapshotFixture : public QObject
+{
+    Q_OBJECT
+public:
+    Q_INVOKABLE QJsonArray monitors() const
+    {
+        return {QJsonObject{{"outputIndex", 0}, {"width", 1920}, {"height", 1080},
+                            {"primary", true}, {"attached", true}, {"monitorName", "Fixture Monitor"}}};
+    }
+};
 
 static int checks = 0;
 static void check(bool ok, const char* message) { if (!ok) { std::fprintf(stderr, "FAIL: %s\n", message); std::exit(1); } ++checks; }
@@ -424,6 +438,27 @@ static void checkPersistentScenes(QQmlApplicationEngine& engine)
     check(options && options->isVisible() && canvas->size() == canvasSize &&
           findItem(options, "recordingSourceValue")->property("text") == "Editor" &&
           findItem(options, "recordingReplaceSource")->isVisible(), "window options appear without resizing the canvas");
+    auto* sourceRate = findItem(options, "recordingSourceFps");
+    check(sourceRate && sourceRate->isVisible() && sourceRate->property("currentIndex").toInt() == 0,
+          "legacy scene source defaults to following global capture FPS");
+    check(QMetaObject::invokeMethod(sourceRate, "activated", Q_ARG(int, 3)), "select an independent 120 FPS source cap");
+    settle();
+    auto selectedRecipe = preview->property("selectedSource").value<QJSValue>().toVariant().toMap().value("recipe").toMap();
+    check(selectedRecipe.value("captureFps").toInt() == 120 && layers().last().toMap() == windowLayer,
+          "source FPS changes without recreating the layer, geometry or crop");
+    check(QMetaObject::invokeMethod(preview, "flushSceneLibrary"), "persist source FPS with scene");
+    check(fake->property("savedSceneLibrary").toMap().value("scenes").toList().last().toMap()
+              .value("sources").toList().last().toMap().value("captureFps").toInt() == 120,
+          "scene persistence retains independent capture FPS");
+    check(QMetaObject::invokeMethod(sourceRate, "activated", Q_ARG(int, 4)), "open custom source FPS editor");
+    settle();
+    auto* customRate = findItem(options, "recordingSourceCustomFps");
+    check(customRate && customRate->isVisible(), "custom FPS exposes its bounded input");
+    customRate->setProperty("text", "75");
+    check(QMetaObject::invokeMethod(customRate, "commitRequested"), "apply custom source FPS");
+    settle();
+    selectedRecipe = preview->property("selectedSource").value<QJSValue>().toVariant().toMap().value("recipe").toMap();
+    check(selectedRecipe.value("captureFps").toInt() == 75, "custom source FPS reaches the selected recipe");
     click(findItem(workspace, "recordingSourceLock_2"));
     auto* editor = findItem(preview, "recordingSceneLayer_2");
     check(editor && editor->property("sourceLocked").toBool() && options->isVisible(), "lock retains the selected source");
@@ -465,6 +500,7 @@ static void checkPersistentScenes(QQmlApplicationEngine& engine)
     settle();
     check(layers().size() == 4 && findItem(options, "recordingSourceValue")->property("text") == imagePath &&
           findItem(options, "recordingReplaceSource")->isVisible(), "image source shows its file and browse control");
+    check(!findItem(options, "recordingSourceFps")->isVisible(), "static image sources omit capture FPS controls");
     const auto imageId = layers().last().toMap().value("id").toInt();
     auto* previewImage = findItem(preview, "recordingSceneImage_" + QString::number(imageId));
     check(previewImage && previewImage->isVisible(), "preview decoded the transparent PNG");
@@ -510,6 +546,15 @@ static void checkPersistentScenes(QQmlApplicationEngine& engine)
     auto* headerInfo = findItem(preview, "recordingPreviewHeaderInfo");
     check(topHandle && topHandle->isVisible() && headerInfo && headerInfo->isVisible(),
           "top handle and preview header remain visible");
+    auto* frameInfoPanel = findItem(preview, "recordingPreviewFrameInfo");
+    check(frameInfoPanel && !frameInfoPanel->isVisible(), "scene capture information is hidden initially");
+    auto* frameDetails = findItem(frameInfoPanel, "recordingPreviewFrameDetails");
+    click(headerInfo);
+    check(frameInfoPanel->isVisible() && frameDetails &&
+              frameDetails->property("text").toString().contains("2560x1440"),
+          "the info button shows real frame metadata for the selected scene source");
+    click(headerInfo);
+    check(!frameInfoPanel->isVisible(), "the info button hides the panel again");
     const auto toolsTop = transformTools->mapToItem(canvas, QPointF()).y();
     const auto handleBottom = topHandle->mapToItem(canvas, QPointF(0, topHandle->height())).y();
     check(transformTools->isVisible() && toolsTop > handleBottom && toolsTop + transformTools->height() <= canvas->height() &&
@@ -531,10 +576,27 @@ static void checkPersistentScenes(QQmlApplicationEngine& engine)
     settle();
     check(layers().size() == 1 && layers().first().toMap().value("removed").toBool() && saved().value("active") == "blank",
           "blank scene publishes a blank canvas and persists the selected scene");
+    click(headerInfo);
+    check(frameInfoPanel->isVisible() && frameDetails->property("text").toString().contains(QString::fromUtf8("—")) &&
+              !frameDetails->property("text").toString().contains("2560x1440"),
+          "an empty scene still opens the panel without stale source metadata");
+    click(headerInfo);
     click(findItem(workspace, "recordingScene_mix"));
     settle();
     check(layers().size() == 3 && layers().last().toMap().value("crop").toRectF() == crop,
           "switching scenes restores their own sources and crop");
+    const auto restoredWindowId = layers().last().toMap().value("id").toInt();
+    click(findItem(workspace, "recordingSceneSource_" + QString::number(restoredWindowId)));
+    options = findItem(preview, "recordingSourceOptions");
+    sourceRate = findItem(options, "recordingSourceFps");
+    check(sourceRate && sourceRate->property("currentIndex").toInt() == 4 &&
+              findItem(options, "recordingSourceCustomFps")->property("text") == "75",
+          "returning to the scene restores the selected source custom FPS");
+    check(QMetaObject::invokeMethod(sourceRate, "activated", Q_ARG(int, 0)), "restore following global from custom FPS");
+    settle();
+    selectedRecipe = preview->property("selectedSource").value<QJSValue>().toVariant().toMap().value("recipe").toMap();
+    check(selectedRecipe.value("captureFps").toInt() == 0 &&
+              !findItem(options, "recordingSourceCustomFps")->isVisible(), "following global removes the independent source cap");
     auto* oldAdd = findItem(workspace, "recordingAddSceneSource");
     auto* settingsButton = findItem(workspace, "recordingOpenSceneSettings");
     check(oldAdd && !oldAdd->isVisible() && settingsButton && QMetaObject::invokeMethod(settingsButton, "clicked"),
@@ -576,7 +638,9 @@ int main(int argc, char** argv) {
     qmlRegisterSingletonInstance("Oran7UI.Impl", 1, 0, "Oran7Theme", &theme);
     qmlRegisterSingletonType(QUrl::fromLocalFile(QStringLiteral(APP_ROOT) + "/src/qml/Settings/GlobalSettings/Oran7MainUiSetting.qml"), "Oran7MainUiSetting", 1, 0, "Oran7MainUiSetting");
     const auto fakeClientId = qmlRegisterSingletonType(QUrl::fromLocalFile(QStringLiteral(APP_ROOT) + "/tests/recording-workspace/FakeClient.qml"), "Client", 1, 0, "Client");
+    Oran7MonitorSnapshotFixture monitorSnapshot;
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("recordingMonitorSnapshot", &monitorSnapshot);
     QStringList warnings;
     QObject::connect(&engine, &QQmlEngine::warnings, [&](const QList<QQmlError>& list) { for (const auto& error : list) { warnings << error.toString(); std::fprintf(stderr, "%s\n", qPrintable(error.toString())); } });
     engine.load(QUrl::fromLocalFile(QStringLiteral(APP_ROOT) + "/tests/recording-workspace/Fixture.qml"));
@@ -602,6 +666,12 @@ int main(int argc, char** argv) {
     check(loadStrip && restoreSettings && cpuLoad && gpuLoad
           && loadStrip->mapToItem(restoreSettings, QPointF(loadStrip->width(), 0)).x() <= 0,
           "process load strip is immediately left of restore settings");
+    auto* restoreBackground = restoreSettings->property("background").value<QQuickItem*>();
+    QTest::mouseMove(window, restoreSettings->mapToScene(QPointF(restoreSettings->width() / 2, restoreSettings->height() / 2)).toPoint());
+    check(restoreBackground && restoreSettings->property("hovered").toBool()
+        && restoreBackground->property("color") == restoreSettings->property("hoverColor"),
+        "recording workspace buttons show their final hover surface immediately");
+    QTest::mouseMove(window, QPoint(375, 210));
     check(cpuLoad->property("text") == QStringLiteral("—") && gpuLoad->property("text") == QStringLiteral("—"),
           "unavailable samples display placeholders");
     workspace->setProperty("processCpuPercent", 80);
@@ -1085,12 +1155,19 @@ int main(int argc, char** argv) {
     engine.load(QUrl::fromLocalFile(QStringLiteral(APP_ROOT) + "/tests/recording-workspace/PageFixture.qml"));
     settle(); check(engine.rootObjects().size() == 2, "production page and preview load with fake service");
     auto* client = engine.singletonInstance<QObject*>(fakeClientId);
-    check(client && client->property("attempts").toInt() > 0 && client->property("previewStarts").toInt() == 0, "failed render attachment does not start preview");
+    auto* pageWindow = qobject_cast<QQuickWindow*>(engine.rootObjects().last());
+    check(pageWindow && QTest::qWaitFor([&] { return pageWindow->property("capturePageReady").toBool(); }, 2500),
+          "the capture page is committed by the asynchronous main stack");
+    check(client && QTest::qWaitFor([&] { return client->property("attempts").toInt() > 0; }, 1000) &&
+              client->property("previewStarts").toInt() == 0,
+          "failed render attachment does not start preview");
     client->setProperty("attachAllowed", true);
     QElapsedTimer retry; retry.start(); while (client->property("previewStarts").toInt() == 0 && retry.elapsed() < 2000) { QCoreApplication::processEvents(); QThread::msleep(2); }
     check(client->property("previewStarts").toInt() == 1, "retry starts preview after successful attachment");
     check(client->property("scale").toInt() == 2, "page initializes native Fill for the composition editor");
-    auto* pageWindow = qobject_cast<QQuickWindow*>(engine.rootObjects().last());
+    check(client->property("monitorsAreNativeArray").toBool() &&
+              findItem(pageWindow->contentItem(), "recordingMonitor")->property("displayText").toString().contains("Fixture Monitor"),
+          "the capture page translates and displays a native JSON monitor snapshot");
     auto* pageViewport = findItem(pageWindow->contentItem(), "recordingViewport");
     auto* previewHost = client->property("previewHost").value<QQuickItem*>();
     check(pageViewport && previewHost, "production preview renderer stays attached to the viewport host");
@@ -1150,6 +1227,13 @@ int main(int argc, char** argv) {
     auto* liveButton=findItem(workspace,"startLiveStreaming");
     check(liveButton && findItem(workspace,"liveServer") && findItem(workspace,"liveStreamKey"),"live controls instantiated");
     check(findItem(workspace,"liveStreamKey")->property("echoMode").toInt()==2,"stream key masked by default");
+    fake->setProperty("liveStartPending", true); settle();
+    check(liveButton->isEnabled() && liveButton->property("text").toString() == QCoreApplication::translate("Oran7Ui", "取消连接") &&
+              !findItem(workspace, "liveServer")->isEnabled(),
+          "queued empty-canvas wake displays a cancellable live preparation state and locks settings");
+    QMetaObject::invokeMethod(liveButton, "clicked"); settle();
+    check(!fake->property("liveStartPending").toBool() && !fake->property("liveBusy").toBool(),
+          "live button cancels pending capture wake before a live backend exists");
     QMetaObject::invokeMethod(liveButton,"clicked");settle();
     auto* liveSession=captureFixture->property("liveSession").value<QObject*>();
     check(liveSession && liveSession->property("busy").toBool() && findItem(workspace,"startLocalRecording")->isEnabled(),
@@ -1213,3 +1297,4 @@ int main(int argc, char** argv) {
     check(warnings.isEmpty(), "no QML warnings or binding loops");
     std::printf("PASS: %d layout/runtime checks + %d recording workflow checks\n", checks, result.toInt());
 }
+#include "main.moc"

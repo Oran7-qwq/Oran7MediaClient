@@ -6,6 +6,7 @@
 #include <limits.h>
 #include <signal.h>
 #include <stdint.h>
+#include <atomic>
 
 extern "C" {
 #include "libavutil/avstring.h"
@@ -83,7 +84,7 @@ typedef struct PacketQueue {
     int		size;                                          // 队列所有元素的数据大小总和
     int64_t		duration;                           // 队列所有元素的数据播放持续时间
     int		abort_request;                         // 用户退出请求标志
-    int		serial;                                       // 播放序列号，和MyAVPacketList的serial作用相同，但改变的时序稍微有点不同
+    std::atomic<int> serial{0};                 // 播放序列号
     SDL_mutex	*mutex;                             // 用于维持PacketQueue的多线程安全(SDL_mutex可以按pthread_mutex_t理解）
     SDL_cond	*cond;                                     // 用于读、写线程相互通知
     AVMediaType type;
@@ -145,7 +146,7 @@ typedef struct Clock
     int serial;                         // 序列号
     int paused;                     // 暂停状态
     /*指向packet_serial*/
-    int *queue_serial;      /* pointer to the current packet queue serial, used for obsolete clock detection */
+    const std::atomic<int> *queue_serial;
     SDL_mutex *mutex;
 }Clock;
 
@@ -209,7 +210,8 @@ int64_t frame_queue_last_pos(FrameQueue *f);
 double get_clock(Clock *c);
 void set_clock_at(Clock *c, double pts,int serial, double time);
 void set_clock(Clock *c, double pts,int serial);
-void init_clock(Clock *c,int *queue_serial);
+void init_clock(Clock *c, const std::atomic<int> *queue_serial);
+void set_clock_paused(Clock *c, bool paused);
 void destory_clock(Clock *c);
 
 #endif // FFPLAY_DEF_H

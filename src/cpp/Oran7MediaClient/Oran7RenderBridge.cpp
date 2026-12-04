@@ -5,21 +5,19 @@
 #include <utility>
 #include <QMutexLocker>
 
-// 唯一跨线程共享的数据。receiver 的使用与析构失效在同一把锁内串行化。
+// 播放代际闸门只持有安全邮箱回调，后台不访问桥、Client 或 QQuickItem。
 struct Oran7RenderBridge::Oran7FrameMailbox {
     QMutex mutex;
-    Oran7RenderBridge* receiver = nullptr;
-    AVFrame* latest = nullptr;
+    std::function<void(AVFrame*)> submit;
+    std::function<void()> discard;
     quint64 generation = 0;
     bool accepting = false;
-    bool scheduled = false;
-    ~Oran7FrameMailbox() { av_frame_free(&latest); }
+    bool closed = false;
 };
 
 Oran7RenderBridge::Oran7RenderBridge(QObject* parent)
     : QObject(parent), m_mailbox(std::make_shared<Oran7FrameMailbox>())
 {
-    m_mailbox->receiver = this;
     connect(D3D11DeviceProvider::instance(), &D3D11DeviceProvider::deviceReady,
         this, &Oran7RenderBridge::refreshDevice, Qt::QueuedConnection);
     // 窗口可能已先于桥初始化，不能只等下一次 deviceReady。
@@ -31,9 +29,11 @@ Oran7RenderBridge::~Oran7RenderBridge()
     Q_ASSERT(QThread::currentThread() == thread());
     {
         QMutexLocker locker(&m_mailbox->mutex);
-        m_mailbox->receiver = nullptr;
+        m_mailbox->closed = true;
         m_mailbox->accepting = false;
-        av_frame_free(&m_mailbox->latest);
+        if (m_mailbox->discard) m_mailbox->discard();
+        m_mailbox->submit = {};
+        m_mailbox->discard = {};
     }
     // Client 先停止采集，再销毁桥；所有渲染项在 GUI 线程释放。
     for (auto& slot : m_slots) {
@@ -64,25 +64,16 @@ std::function<int(const Frame*, AVFrame*)> Oran7RenderBridge::beginPlayback()
     QMutexLocker locker(&mailbox->mutex);
     const quint64 generation = ++mailbox->generation;
     mailbox->accepting = true;
-    av_frame_free(&mailbox->latest);
+    if (mailbox->discard) mailbox->discard();
     return [mailbox, generation](const Frame*, AVFrame* frame) {
         if (!frame) return -1;
         QMutexLocker locker(&mailbox->mutex);
-        if (!mailbox->receiver || !mailbox->accepting || generation != mailbox->generation) {
+        if (mailbox->closed || !mailbox->accepting || generation != mailbox->generation || !mailbox->submit) {
             av_frame_free(&frame);
             return 0;
         }
-        // 接管回调交来的 AVFrame，无须再 clone；覆盖时立即释放旧帧。
-        av_frame_free(&mailbox->latest);
-        mailbox->latest = frame;
-        if (!mailbox->scheduled) {
-            mailbox->scheduled = true;
-            auto* receiver = mailbox->receiver;
-            if (!QMetaObject::invokeMethod(receiver, [receiver] { receiver->drainFrame(); }, Qt::QueuedConnection)) {
-                mailbox->scheduled = false;
-                av_frame_free(&mailbox->latest);
-            }
-        }
+        // 与抓屏预览相同，直接提交到渲染项的单槽邮箱，不再额外排一次 GUI 转发。
+        mailbox->submit(frame);
         return 0;
     };
 }
@@ -93,32 +84,14 @@ void Oran7RenderBridge::stopPlayback()
     QMutexLocker locker(&m_mailbox->mutex);
     ++m_mailbox->generation;
     m_mailbox->accepting = false;
-    av_frame_free(&m_mailbox->latest);
-}
-
-void Oran7RenderBridge::drainFrame()
-{
-    Q_ASSERT(QThread::currentThread() == thread());
-    AVFrame* frame = nullptr;
-    {
-        QMutexLocker locker(&m_mailbox->mutex);
-        frame = std::exchange(m_mailbox->latest, nullptr);
-        m_mailbox->scheduled = false;
-    }
-    if (!frame) return;
-    const auto it = m_slots.constFind(RenderObject::VideoPlayerRender);
-    if (it == m_slots.constEnd() || !it->item) {
-        av_frame_free(&frame);
-        return;
-    }
-    it->item->submitFrame(frame);
+    if (m_mailbox->discard) m_mailbox->discard();
 }
 
 void Oran7RenderBridge::setVideoSourceSize(RenderObject key, const QSize& size)
 {
     Q_ASSERT(QThread::currentThread() == thread());
     m_slots[key].srcSize = size;
-    scheduleSyncVideoItemSize(key);
+    syncVideoItemSize(key);
 }
 
 void Oran7RenderBridge::setScaleMode(RenderObject key, ScaleMode mode)
@@ -195,10 +168,15 @@ void Oran7RenderBridge::createVideoItem(const RenderObject key,QQuickItem *host)
         {
             //<----Successed create D3D11VideoItem
             s.item = item;
+            if (key == RenderObject::VideoPlayerRender) {
+                QMutexLocker locker(&m_mailbox->mutex);
+                m_mailbox->submit = item->frameSubmitter();
+                m_mailbox->discard = item->frameDiscarder();
+            }
             //传递 D3D11VideoItem::sourceVideoSize,回调syncVideoItemSize,设置VideoRenderItem中渲染大小
             connect(s.item, &D3D11VideoItem::sourceSizeChanged,
                     this, [this,key](int w, int h){ setVideoSourceSize(key,QSize(w,h)); },
-                    Qt::QueuedConnection);
+                    Qt::AutoConnection);
             //传递 D3D11VideoItem中updatePaintNode 获取到的VideoInfo
             connect(s.item,&D3D11VideoItem::sendVideoFrameInfo,this,[this,key](Oran7VideoInfo info){
                 //加入ScaleMode信息
@@ -249,7 +227,7 @@ bool Oran7RenderBridge::attachVideoItem(const RenderObject key, QQuickItem *host
         s.cWindow = connect(host, &QQuickItem::windowChanged, this,
             [this, key](QQuickWindow* window) {
                 if (window) D3D11DeviceProvider::instance()->attachWindow(window);
-                scheduleSyncVideoItemSize(key);
+                syncVideoItemSize(key);
             });
     }
     if (host->window()) D3D11DeviceProvider::instance()->attachWindow(host->window());
@@ -270,10 +248,10 @@ bool Oran7RenderBridge::attachVideoItem(const RenderObject key, QQuickItem *host
     if (s.cW) QObject::disconnect(s.cW);
     if (s.cH) QObject::disconnect(s.cH);
     s.cW = QObject::connect(host, &QQuickItem::widthChanged, this, [this, key]{
-        this->scheduleSyncVideoItemSize(key);
+        this->syncVideoItemSize(key);
     });
     s.cH = QObject::connect(host, &QQuickItem::heightChanged, this, [this, key]{
-        this->scheduleSyncVideoItemSize(key);
+        this->syncVideoItemSize(key);
     });
 
     return true;
@@ -315,17 +293,5 @@ void Oran7RenderBridge::syncVideoItemSize(RenderObject key)
     s.item->setContentRect(contentRect);
 }
 
-void Oran7RenderBridge::scheduleSyncVideoItemSize(RenderObject key)
-{
-    Q_ASSERT(QThread::currentThread() == thread());
-    auto &s = m_slots[key];
-    if (s.syncPending) return;
-    s.syncPending = true;
-    QMetaObject::invokeMethod(this, [this,key]{
-        auto &s = m_slots[key];
-        s.syncPending = false;
-        syncVideoItemSize(key);
-    }, Qt::QueuedConnection);
-}
 
 

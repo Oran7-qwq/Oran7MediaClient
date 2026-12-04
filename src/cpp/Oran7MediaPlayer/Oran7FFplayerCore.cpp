@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cmath>
 #include <QScopeGuard>
+#include <QUrl>
 #include <mutex>
 #include <d3d10_1.h>  // for ID3D10Multithread
 #include <d3d11.h>       // ID3D11Device
@@ -82,6 +83,47 @@ enum AVPixelFormat Oran7FFplayerCore::get_hw_format(AVCodecContext *ctx,const en
  */
 static int infinite_buffer = 0;
 
+static bool isNetworkInput(const char* source)
+{
+    const auto scheme = QUrl(QString::fromUtf8(source)).scheme();
+    return scheme == "http" || scheme == "https" || scheme == "rtmp" || scheme == "rtmps"
+        || scheme == "rtsp" || scheme == "rtsps" || scheme == "srt" || scheme == "udp" || scheme == "tcp";
+}
+
+struct Oran7PacketWatermark {
+    int bytes;
+    int count;
+    int64_t duration;
+};
+
+static Oran7PacketWatermark packetWatermark(PacketQueue& queue)
+{
+    SDL_LockMutex(queue.mutex);
+    const Oran7PacketWatermark result{queue.size, queue.nb_packets, queue.duration};
+    SDL_UnlockMutex(queue.mutex);
+    return result;
+}
+
+static bool bufferReady(FrameQueue& frames, const Oran7PacketWatermark& packets, AVRational timeBase,
+                        double fallbackFrameDuration, double target)
+{
+    double decoded = 0;
+    const int serial = frames.pktq->serial;
+    int count = 0;
+    SDL_LockMutex(frames.mutex);
+    for (int i = frames.rindex_shown; i < frames.size; ++i) {
+        const auto& frame = frames.queue[(frames.rindex + i) % frames.max_size];
+        if (frame.serial != serial) continue;
+        decoded += frame.duration > 0 ? frame.duration : fallbackFrameDuration;
+        ++count;
+    }
+    SDL_UnlockMutex(frames.mutex);
+    if (!count) return false;
+    const double packetSeconds = packets.duration > 0 ? packets.duration * av_q2d(timeBase)
+                                                     : packets.count * decoded / count;
+    return decoded + packetSeconds >= target || (packets.duration <= 0 && packets.count > MAX_PACKET_QUEUE_NUM);
+}
+
 static void safe_join(std::thread* t, const char* name)
 {
     if (!t) return;
@@ -152,6 +194,7 @@ int Oran7FFplayerCore::ffp_prepare_async_l(char *file_name)
 {
     //保存文件名
     input_filename_ =  strdup(file_name);
+    networkInput = isNetworkInput(file_name);
 
     //启动ffplay总入口stream_open
     int reval = stream_open(file_name);
@@ -310,11 +353,8 @@ int Oran7FFplayerCore::read_thread()
         //Use_Hardware = false;//<---此处强制启动硬件解码
 
         //* 直播流判定：不可 seek 基本就是 live *//
-        bool is_live = false;
-        if (ic->pb)
-        {
-            is_live = !(ic->pb->seekable & AVIO_SEEKABLE_NORMAL);
-        }
+        liveInput = networkInput && ic->duration <= 0
+            && (!ic->pb || !(ic->pb->seekable & AVIO_SEEKABLE_NORMAL));
         //* open the streams *//
         //* 打开视频、音频解码器。在此会打开相应解码器，并创建相应的解码线程。 *//
         if (st_index[AVMEDIA_TYPE_AUDIO] >= 0)  // 如果有音频流则打开音频流（音频解码线程在此内部创建）
@@ -361,17 +401,17 @@ int Oran7FFplayerCore::read_thread()
         }
         max_frame_duration = (ic->iformat->flags & AVFMT_TS_DISCONT) ? 10.0 : 3600.0;
         //*根据推测是否要启动视频刷新线程*//
-        if(video_stream>=0)
-        {
-            if (sureHaveVideo==true)
-            {
-                //--->非封面,并且视频流的duration!=AV_NOPTS_VALUE
-                //--->创建视频刷新线程
-                video_refresh_thread_ = new std::thread([this]() {
-                    this->video_refresh_thread();
-                });
-            }
-        }
+        // 纯音频网络流没有 video_st，不能启动视频刷新线程；否则每 10ms 打印一次
+        // "video_stream no exist"。网络缓冲状态改由独立的轻量 tick 维护。
+        if (video_stream >= 0)
+            video_refresh_thread_ = new std::thread(&Oran7FFplayerCore::video_refresh_thread, this);
+        else if (networkInput)
+            network_tick_thread_ = new std::thread([this]() {
+                while (!abort_request.load()) {
+                    updateNetworkBuffering();
+                    av_usleep(20 * 1000);
+                }
+            });
 
         //*be init use by video_refresh for Synchronize audio calculate*//
 
@@ -387,7 +427,7 @@ int Oran7FFplayerCore::read_thread()
             if(seek_req)
             {
                 // seek：直播一般不支持 seek，这里直接拒绝
-                if (is_live)
+                if (liveInput)
                 {
                     // 直播不支持 seek：直接清掉请求并通知
                     seek_req = 0;
@@ -402,18 +442,19 @@ int Oran7FFplayerCore::read_thread()
                     seek_flags = seek_flags & ~AVSEEK_FLAG_BACKWARD;
 
                     ret = avformat_seek_file(ic, -1, seek_min, seek_target, seek_max,  seek_flags);
-                    if(ret<0)
+                    if (ret < 0)
                     {
                         av_log(NULL, AV_LOG_ERROR,"%s: error while seeking\n", input_filename_);
                         // 允许向后 seek，但设置最小位置为 seek_target - tolerance
                         const int64_t tolerance = 10000; // 10秒容差（根据时间单位调整）10000ms
                         seek_min = seek_target - tolerance;
                         seek_flags = seek_flags | AVSEEK_FLAG_BACKWARD;
-                        /*try again*/
-                        continue;
+                        ret = avformat_seek_file(ic, -1, seek_min, seek_target, seek_max, seek_flags);
                     }
-                    else
+                    if (ret >= 0)
                     {
+                        eof = false;
+                        Audio_EOF = Video_EOF = All_finished_ = false;
                         /*send flush_packet for add 1 to player of serial*/
                         if (audio_stream >= 0)
                         {
@@ -427,17 +468,28 @@ int Oran7FFplayerCore::read_thread()
                         }
                         // A0：通知音频回调丢弃旧 serial 的待输出 PCM/Sonic/DSP 历史。
                         audio_discontinuity_.fetch_add(1, std::memory_order_release);
-                        seek_req = 0;
-                        eof = 0;
-                        ffp_notify_msg(this, FFP_MSG_SEEK_COMPLETE);
+                        std::lock_guard<std::mutex> lock(outputPauseMutex);
+                        audioStarved = false;
+                        if (networkInput && !userPaused) setNetworkBufferingLocked(true);
                     }
+                    seek_req = false;
+                    ffp_notify_msg(this, FFP_MSG_SEEK_COMPLETE);
                 }
             }
+            if (eof) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                continue;
+            }
+            const auto audioPackets = packetWatermark(audioq);
+            const auto videoPackets = packetWatermark(videoq);
+            const auto enoughPackets = [](AVStream* stream, const Oran7PacketWatermark& packets) {
+                return !stream || (packets.count > MAX_PACKET_QUEUE_NUM &&
+                    (!packets.duration || av_q2d(stream->time_base) * packets.duration > 1.0));
+            };
             /* if the queue are full, no need to read more */
             if (infinite_buffer < 1 &&
-                (audioq.size + videoq.size  > MAX_QUEUE_SIZE ||
-                 (stream_has_enough_packets(audio_st, audio_stream, &audioq) &&
-                  stream_has_enough_packets(video_st, video_stream, &videoq) )))
+                (int64_t(audioPackets.bytes) + videoPackets.bytes >= MAX_QUEUE_SIZE ||
+                 (enoughPackets(audio_st, audioPackets) && enoughPackets(video_st, videoPackets))))
             {
                 /* wait 10 ms */
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -453,25 +505,26 @@ int Oran7FFplayerCore::read_thread()
             }
             if(ret < 0) // 出现异常或者已经读取完毕
             {
-                if ((ret == AVERROR_EOF || avio_feof(ic->pb)) && !eof && !is_live)  // 数据读取完毕
+                if (ret == AVERROR_EOF)
                 {
-                    // 刷空包给队列
-                    if (video_stream >= 0)
-                        packet_queue_put_nullpacket(&videoq, video_stream);
-                    if (audio_stream >= 0)
-                        packet_queue_put_nullpacket(&audioq, audio_stream);
-                    eof = 1;
+                    if (!eof.exchange(true)) {
+                        if (video_stream >= 0) packet_queue_put_nullpacket(&videoq, video_stream);
+                        if (audio_stream >= 0) packet_queue_put_nullpacket(&audioq, audio_stream);
+                    }
                 }
-                SDL_CondSignal(sampq.cond);//通知不要再等待读取数据帧，直接退出
-                SDL_CondSignal(pictq.cond);
-                if (ic->pb && ic->pb->error)  // io异常 --->退出循环
+                else
+                {
+                    if (!abort_request.load()) {
+                        inputFailed = true;
+                        std::lock_guard<std::mutex> lock(outputPauseMutex);
+                        setNetworkBufferingLocked(false);
+                        updateOutputPauseLocked();
+                        ffp_notify_msg(this, FFP_MSG_ERROR, ret);
+                    }
                     break;
+                }
                 std::this_thread::sleep_for(std::chrono::milliseconds(10)); //--->读取完数据了，这里休眠等待下一步的检测
                 continue; // 继续循环
-            }
-            else
-            {
-                eof = 0;
             }
             //*插入音频包或视频包到数据包packet_queue队列*//
             if (pkt->stream_index == audio_stream)
@@ -520,6 +573,10 @@ int Oran7FFplayerCore::video_refresh_thread()
             av_usleep((int)(int64_t)(remaining_time * 1000000.0));
         remaining_time = REFRESH_RATE;
         video_refresh(&remaining_time);
+        if (networkInput) {
+            updateNetworkBuffering();
+            remaining_time = std::min(remaining_time, REFRESH_RATE);
+        }
     }
     INFO_LOG<<("Video refresh thread Out");
     return 0;
@@ -540,6 +597,11 @@ void Oran7FFplayerCore::video_refresh(double *remaining_time)
     //av_log(NULL, AV_LOG_INFO,"video_refresh run_times: %d\n",(int)run_times);
 
     // 判断有没有视频画面
+    if (inputFailed.load()) return;
+    if (resetVideoTimer.exchange(false)) {
+        last_frame_timer = av_gettime_relative() / 1000000.0;
+        videoEmptySince = 0;
+    }
     if(video_st)
     {
         // 常规播放不输出定时性能采样，避免零新增丢帧时持续刷日志。
@@ -566,11 +628,13 @@ void Oran7FFplayerCore::video_refresh(double *remaining_time)
             if (frame_queue_nb_remaining(&pictq) == 0)
             {
                 // 什么都不用做，可以直接退出了
-                if(eof==1)
+                if (eof && !paused && viddec.finished_ == videoq.serial.load())
                 {
                     Video_EOF=true;
                     check_play_finished();  // 纯视频流无法从音频回调触发
                 }
+                if (networkInput && !paused && !seek_req && !videoEmptySince)
+                    videoEmptySince = av_gettime_relative();
                 *remaining_time = FFMIN(*remaining_time, 0.01); // 10ms
                 return;
             }
@@ -593,7 +657,8 @@ void Oran7FFplayerCore::video_refresh(double *remaining_time)
                 // 新的播放序列重置当前时间，记录最后一帧播放的时刻
                 last_frame_timer = av_gettime_relative() / 1000000.0;
             }
-            if (paused) {
+            videoEmptySince = 0;
+            if (paused || (networkInput && (seek_req || audioStarved))) {
                 //INFO_LOG<<"Video Now is Pause.";
                 return;
             }
@@ -625,7 +690,7 @@ void Oran7FFplayerCore::video_refresh(double *remaining_time)
             {
                 Frame *nextvp = frame_queue_peek_next(&pictq);
                 duration = vp_duration(vp, nextvp);
-                if (!step && (framedrop > 0 || (framedrop && get_master_sync_type() != AV_SYNC_VIDEO_MASTER))
+                if ((framedrop > 0 || (framedrop && get_master_sync_type() != AV_SYNC_VIDEO_MASTER))
                     && time > last_frame_timer + duration)
                 {
                     frame_drops_late++;
@@ -688,6 +753,7 @@ void Oran7FFplayerCore::video_refresh(double *remaining_time)
         // VFR 文件优先使用相邻 PTS；队列暂空时使用解码器提供的时长估计。
         const double nextDuration = frame_queue_nb_remaining(&pictq) > 1
             ? vp_duration(vp, frame_queue_peek_next(&pictq)) : vp->duration / pf_playback_rate;
+        lastVideoFrameDuration = nextDuration;
         *remaining_time = Oran7VideoRefreshScheduler::remaining(
             av_gettime_relative() / 1000000.0, last_frame_timer + nextDuration);
         frame_queue_next(&pictq);
@@ -713,17 +779,10 @@ void Oran7FFplayerCore::AddVideoRefreshCallback(
  */
 void Oran7FFplayerCore::check_play_finished()
 {
-    if(eof==1&&All_finished_==0)
-    {
-        bool videoDone = (video_stream < 0) || Video_EOF;
-        bool audioDone = (audio_stream < 0) || Audio_EOF;
-
-        if (videoDone && audioDone)
-        {
-            All_finished_=1;
-            ffp_notify_msg(this,FFP_MSG_PLAY_FNISH);
-        }
-    }
+    const bool videoDone = video_stream < 0 || Video_EOF.load();
+    const bool audioDone = audio_stream < 0 || Audio_EOF.load();
+    if (eof && !seek_req && videoDone && audioDone && !All_finished_.exchange(true))
+        ffp_notify_msg(this, FFP_MSG_PLAY_FNISH);
 }
 
 int Oran7FFplayerCore::get_master_sync_type()
@@ -845,6 +904,8 @@ int Oran7FFplayerCore::stream_open(const char *file_name)
         // 初始化时钟-->时钟序列c->queue_serial，实际上指向的是is->videoq.serial
         init_clock(&vidclk, &videoq.serial);
         init_clock(&audclk, &audioq.serial);
+        set_clock_paused(&vidclk, true);
+        set_clock_paused(&audclk, true);
         audio_clock_serial = -1;
 
         // 初始化音量等
@@ -887,6 +948,14 @@ void Oran7FFplayerCore::stream_close()
         delete read_thread_;
         read_thread_ = nullptr;
     }
+
+    safe_join(video_refresh_thread_, "video_refresh_thread");
+    delete video_refresh_thread_;
+    video_refresh_thread_ = nullptr;
+
+    safe_join(network_tick_thread_, "network_tick_thread");
+    delete network_tick_thread_;
+    network_tick_thread_ = nullptr;
 
     /* close each stream */
     if (audio_stream >= 0)
@@ -1242,11 +1311,6 @@ void Oran7FFplayerCore::stream_component_close(int stream_index)
 
         video_refresh_callback_ = nullptr;
 
-        INFO_LOG << "joinable=" << (video_refresh_thread_ && video_refresh_thread_->joinable());
-        safe_join(video_refresh_thread_, "video_refresh_thread");
-        delete video_refresh_thread_;
-        video_refresh_thread_ = nullptr;
-
         viddec.decoder_destroy();
 
         INFO_LOG << "Stream component close AVMEDIA_TYPE_VIDEO (end)";
@@ -1331,14 +1395,7 @@ int Oran7FFplayerCore::audio_resample_frame(Oran7FFplayerCore *is)
             //=====================
             // std::cout<<"Continue peek readable"<<std::endl;
             if (frame_queue_nb_remaining(&is->sampq) == 0)
-            {
-                // 什么都不用做，可以直接退出了
-                if(is->eof==1)
-                {
-                    is->Audio_EOF=true;//播放结束
-                }
                 return -1;
-            }
             // 若队列头部可读，则由af指向可读帧
             if (!(af = frame_queue_peek_readable(&is->sampq)) )
             {
@@ -1539,6 +1596,7 @@ void Oran7FFplayerCore::sdl_audio_callback(void *opaque, Uint8 *stream, int len)
     // 停止、EOF、缺帧时也必须覆盖整块设备缓冲，不能留下未写入的尾部字节。
     memset(stream,0,len);
     int audio_size, len1;
+    bool wroteMedia = false;
     is->audio_callback_time = av_gettime_relative();
 
     // A0：每块音频只取一次最新参数；seek 代际变化时清理旧 PCM、Sonic 积压和 DSP 历史。
@@ -1551,21 +1609,24 @@ void Oran7FFplayerCore::sdl_audio_callback(void *opaque, Uint8 *stream, int len)
             is->audio_processor_->setParameters(parameters);
         }
 
-        const std::uint32_t discontinuity =
-            is->audio_discontinuity_.load(std::memory_order_acquire);
-        if (discontinuity != is->audio_seen_discontinuity_)
-        {
-            is->audio_seen_discontinuity_ = discontinuity;
-            if (is->audio_spectrum_tap_) is->audio_spectrum_tap_->invalidate();
-            is->audio_processor_->reset();
-            // 丢弃旧 serial 尚未输出的 PCM；下一轮循环重新从采样队列取帧。
-            is->audio_buf_index = static_cast<int>(is->audio_buf_size);
-            is->audio_buf = NULL;
-            if (is->audio_speed_convert)
-                sonicFlushStream(is->audio_speed_convert);
-        }
     }
 
+    const auto discontinuity = is->audio_discontinuity_.load(std::memory_order_acquire);
+    if (discontinuity != is->audio_seen_discontinuity_) {
+        is->audio_seen_discontinuity_ = discontinuity;
+        if (is->audio_spectrum_tap_) is->audio_spectrum_tap_->invalidate();
+        if (is->audio_processor_) is->audio_processor_->reset();
+        is->audio_buf_index = static_cast<int>(is->audio_buf_size);
+        is->audio_buf = nullptr;
+        if (is->audio_speed_convert)
+            sonicFlushStream(is->audio_speed_convert);
+    }
+    if (is->networkInput) {
+        // 暂停输出期间也要丢弃 seek 前的旧帧，为新序列留出解码空间。
+        while (frame_queue_nb_remaining(&is->sampq) > 0 &&
+               frame_queue_peek(&is->sampq)->serial != is->audioq.serial)
+            frame_queue_next(&is->sampq);
+    }
     auto* const spectrum = is->audio_spectrum_tap_.get();
     const auto spectrumEpoch = spectrum ? spectrum->epoch() : 0;
     // 现在设置是每次需要2048个采样点
@@ -1582,6 +1643,8 @@ void Oran7FFplayerCore::sdl_audio_callback(void *opaque, Uint8 *stream, int len)
     while (len > 0)
     {
         if(is->abort_request.load()==1)break;
+        if (is->inputFailed || (is->networkInput && (is->paused || is->seek_req || is->audioStarved)))
+            break;
         if(is->Audio_EOF==true)
         {
             /*检测是否播放结束*/
@@ -1593,17 +1656,25 @@ void Oran7FFplayerCore::sdl_audio_callback(void *opaque, Uint8 *stream, int len)
             audio_size = audio_resample_frame(is); // 返回有效的PCM数据长度
             if (audio_size < 0)
             {
+                if (is->eof && is->auddec.finished_ == is->audioq.serial.load()
+                    && frame_queue_nb_remaining(&is->sampq) == 0) {
+                    is->Audio_EOF = true;
+                    is->check_play_finished();
+                    break;
+                }
+                if (is->networkInput) {
+                    if (!is->eof && !is->paused && !is->seek_req &&
+                        frame_queue_nb_remaining(&is->sampq) == 0) {
+                        is->audio_transition_.setMuted(true, 20);
+                        is->audioStarved = true;
+                    }
+                    break;
+                }
                 // 静音的逻辑
                 /* if error, just output silence */
                 // 静音长度按协商格式计算：frame_size 是一帧（每声道 1 个采样）的字节数。
                 is->audio_buf = NULL;
                 is->audio_buf_size = is->audio_tgt.frame_size * SDL_AUDIO_MIN_BUFFER_SIZE;
-                if(is->eof )
-                {
-                    is->Audio_EOF=true;//音频播放结束
-                    //std::cout<<"===========================================================================================AudioEoF"<<std::endl;
-                    continue;
-                }
             }
             else
             {
@@ -1725,6 +1796,7 @@ void Oran7FFplayerCore::sdl_audio_callback(void *opaque, Uint8 *stream, int len)
         is->applyVolumeToStream(stream,
                                 is->audio_buf ? (uint8_t *)is->audio_buf + is->audio_buf_index : nullptr,
                                 len1);
+        wroteMedia |= is->audio_buf != nullptr;
         len -= len1;            // 读了多少数据后，len要减少相应的长度
         stream += len1;     // stream 拷贝的位置也发生偏移
         /* 更新is->audio_buf_index，指向audio_buf中未被拷贝到stream的数据（剩余数据）的起始位置 */
@@ -1745,7 +1817,7 @@ void Oran7FFplayerCore::sdl_audio_callback(void *opaque, Uint8 *stream, int len)
     }
     is->audio_write_buf_size = is->audio_buf_size - is->audio_buf_index;
     /* Let's assume the audio driver that is used by SDL has two periods. */
-    if (!std::isnan(is->audio_clock))
+    if (wroteMedia && !std::isnan(is->audio_clock))
     {
         double audio_clock = is->audio_clock / is->ffp_get_play_backrate();
         set_clock_at(&is->audclk,
@@ -1928,56 +2000,77 @@ void Oran7FFplayerCore::audio_close()
  */
 int Oran7FFplayerCore::toggle_pause_(int pause_on)
 {
-    if(pause_req && !pause_on)//如果上次是请求的暂停，这次要正确更新时钟pts
-    {
-        set_clock(&vidclk,get_clock(&vidclk),vidclk.serial);
-        set_clock(&audclk,get_clock(&audclk),audclk.serial);
-    }
-    pause_req = pause_on;//更新上一次暂停请求标志
-    auto_resume = ! pause_on;
-    stream_update_pause_l();
-    step = 0;
+    std::lock_guard<std::mutex> lock(outputPauseMutex);
+    if (pause_on && !paused) ffp_fade_out_l(160);
+    userPaused = pause_on != 0;
+    if (!userPaused && networkInput && !playedNetworkStream && !eof && !inputFailed)
+        setNetworkBufferingLocked(true);
+    updateOutputPauseLocked();
+    // 自动缓冲时保留 SDL 回调来清理 seek 旧帧，仅手动暂停才暂停设备。
+    m_audioDevice.setPaused(userPaused);
     return 0;
 }
 
-/**
- * @brief Oran7FFplayerCore::stream_update_pause_l
- */
-void Oran7FFplayerCore::stream_update_pause_l()
+void Oran7FFplayerCore::updateOutputPauseLocked()
 {
-    if (!step && (pause_req || buffering_on))//是否单步运行
-    {
-        stream_toggle_pause_l(1);
+    const bool shouldPause = userPaused || buffering || inputFailed;
+    if (shouldPause == paused.load()) return;
+    if (shouldPause) {
+        paused = true;
+        audio_transition_.setMuted(true, 20);
     }
-    else
-    {
-        stream_toggle_pause_l(0);
+    set_clock_paused(&audclk, shouldPause);
+    set_clock_paused(&vidclk, shouldPause);
+    if (!shouldPause) {
+        resetVideoTimer = true;
+        audio_transition_.setMuted(false, 180);
+        paused = false;
     }
 }
 
-/**
- * @brief Oran7FFplayerCore::stream_toggle_pause_l
- * @param pause_on
- */
-void Oran7FFplayerCore::stream_toggle_pause_l(int pause_on)
+void Oran7FFplayerCore::setNetworkBufferingLocked(bool enabled)
 {
-    if (pause_on && !paused) ffp_fade_out_l(160);
-    if (!pause_on) audio_transition_.setMuted(false,180);
-    if (paused && !pause_on)//如果当前是暂停状态，并且将要启动，这次要正确更新时钟pts
-    {
-        last_frame_timer += av_gettime_relative() / 1000000.0 - vidclk.last_updated;
-        set_clock(&vidclk, get_clock(&vidclk), vidclk.serial);
-        set_clock(&audclk, get_clock(&audclk), audclk.serial);
+    if (buffering == enabled) return;
+    buffering = enabled;
+    if (enabled) audio_transition_.setMuted(true, 20);
+    updateOutputPauseLocked();
+    ffp_notify_msg(this, enabled ? FFP_MSG_BUFFERING_START : FFP_MSG_BUFFERING_END);
+}
+
+void Oran7FFplayerCore::updateNetworkBuffering()
+{
+    std::lock_guard<std::mutex> lock(outputPauseMutex);
+    if (userPaused || seek_req || inputFailed || abort_request) return;
+    if (eof) {
+        audioStarved = false;
+        setNetworkBufferingLocked(false);
+        return;
     }
-    if (step && (pause_req || buffering_on))
-    {
-        paused = vidclk.paused = pause_on;
+    if (!buffering) {
+        const double videoGraceUs = std::max(120000.0, 2000000.0 * lastVideoFrameDuration);
+        const bool missingVideo = videoEmptySince && av_gettime_relative() - videoEmptySince >= videoGraceUs;
+        if (audioStarved || missingVideo) {
+            setNetworkBufferingLocked(true);
+            audioStarved = false;
+        }
+        return;
     }
-    else
-    {
-        paused = audclk.paused = vidclk.paused =  pause_on;
+
+    // 解码帧队列很小，恢复阈值由同序列的解码帧与压缩包共同满足。
+    const double target = std::min(1.0, (playedNetworkStream ? (liveInput ? 0.55 : 1.0) : 0.30)
+        * std::max(1.0f, pf_playback_rate));
+    const auto audioPackets = packetWatermark(audioq);
+    const auto videoPackets = packetWatermark(videoq);
+    const bool queueLimited = int64_t(audioPackets.bytes) + videoPackets.bytes >= MAX_QUEUE_SIZE;
+    const bool audioReady = !audio_st || bufferReady(sampq, audioPackets, audio_st->time_base, 0.02, target);
+    const bool videoReady = !video_st || bufferReady(pictq, videoPackets, video_st->time_base, 1.0 / 30, target);
+    // 极端交错的输入会先填满一个队列。此时必须释放背压，允许另一条流继续取包。
+    if ((audioReady && videoReady) || (queueLimited &&
+        (frame_queue_nb_remaining(&sampq) || frame_queue_nb_remaining(&pictq)))) {
+        playedNetworkStream = true;
+        audioStarved = false;
+        setNetworkBufferingLocked(false);
     }
-    m_audioDevice.setPaused(paused == 1);
 }
 
 /**
@@ -2106,20 +2199,6 @@ void Oran7FFplayerCore::stream_seek(int64_t pos, int64_t rel, int seek_by_bytes)
         seek_req = 1;
         //        SDL_CondSignal( continue_read_thread);
     }
-}
-
-/**
- * @brief Oran7FFplayerCore::stream_has_enough_packets
- * @param st
- * @param stream_id
- * @param queue
- * @return
- */
-int Oran7FFplayerCore::stream_has_enough_packets(AVStream *st, int stream_id, PacketQueue *queue)
-{
-    return stream_id<0 ||queue->abort_request==1 ||
-           (st->disposition & AV_DISPOSITION_ATTACHED_PIC) ||
-           (queue->nb_packets > MAX_PACKET_QUEUE_NUM && (!queue->duration || av_q2d(st->time_base) * queue->duration > 1.0));
 }
 
 /**

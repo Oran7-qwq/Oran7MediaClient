@@ -11,6 +11,7 @@ class Oran7HdrCompositor
     void release();
 
   private:
+    friend class Oran7RenderResourceProbe;
     QRhi* m_rhi = nullptr;
     QRhiRenderTarget* m_target = nullptr;
     QSize m_size;

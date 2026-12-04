@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import Qt5Compat.GraphicalEffects
 import QtQuick.Effects
-import "../Basic"
 
+import Oran7MainUiSetting 1.0
 import Oran7UI.Impl
 
 Rectangle {
@@ -17,7 +17,8 @@ Rectangle {
     readonly property real defaultWidth: 204
     readonly property real simpleModeWidth: 70
 
-    property int itemSelected_index: 0
+    property string activeStackName: ""
+    readonly property int itemSelected_index: indexForStack(activeStackName)
     property int itemHovered_index: -1
     property bool mouseIsInCaptionBar: false
     property bool enableCentering: root.simpleMode  // 控制导航栏图标是否居中
@@ -26,6 +27,31 @@ Rectangle {
     property int navigationHoverIndex: 0
     readonly property color navigationAccent: Oran7Theme.Oran7CaptionBar.selectedColor
     property bool navigationAnimationReady: false
+
+    signal stackRequested(string stackName)
+    signal stackHovered(string stackName)
+    // 鼠标扫过导航栏时先去抖，只为真正停留的目标提前孵化页面。
+    Timer {
+        id: hoverPreloadTimer
+        interval: 180
+        repeat: false
+        property string stackName: ""
+        onTriggered: if (stackName) root.stackHovered(stackName)
+    }
+
+    function indexForStack(stackName) {
+        if (!stackName)
+            return -1
+        for (let i = 0; i < topListModel.count; ++i) {
+            if (topListModel.get(i).stackName === stackName)
+                return i
+        }
+        for (let i = 0; i < middleListModel.count; ++i) {
+            if (middleListModel.get(i).stackName === stackName)
+                return topListModel.count + i
+        }
+        return -1
+    }
 
     onItemHovered_indexChanged: {
         if (itemHovered_index >= 0)
@@ -166,22 +192,22 @@ Rectangle {
         ListElement {
             iconImage: "qrc:/image/hugeicons_ai-video.png"
             iconText: "视频空间"
-            pageName: "VideoPlayerPage"
+            stackName: "VideoPlayerStack"
         }
         ListElement {
             iconImage: "qrc:/image/hugeicons_video-camera-ai.png"
             iconText: "直播工作台"
-            pageName: "ScreenCapturePage"
+            stackName: "ScreenCaptureStack"
         }
         ListElement {
             iconImage: "qrc:/image/arcticons_star-music-tag-editor.png"
             iconText: "ORAN远程"
-            pageName: "NAME?1"
+            stackName: ""
         }
         ListElement {
             iconImage: "qrc:/image/arcticons_star-music-tag-editor.png"
-            iconText: "NAME??"
-            pageName: "NAME?2"
+            iconText: "Godot 3D Dev"
+            stackName: ""
         }
     }
     //顶部的列表
@@ -202,15 +228,6 @@ Rectangle {
                 width: root.simpleMode ? 42 : 160
                 Behavior on x { NumberAnimation { duration: Oran7Theme.Primary.durationMid } }
                 Behavior on width { NumberAnimation { duration: Oran7Theme.Primary.durationMid } }
-
-                Connections {
-                    target: BasicConfig
-                    function onFocusCurrent_SelectedMenuModel(pageName_) {
-                        if (model.pageName === pageName_) {
-                            root.itemSelected_index = model.index
-                        }
-                    }
-                }
 
                 Image {
                     id: topListImageIcon
@@ -257,27 +274,24 @@ Rectangle {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        root.itemSelected_index = model.index
-                        switch (index) {
-                        case 0:
-                            BasicConfig.pushVideoPlayerStackInto_RightPageMainStackView();
-                            break;
-                        case 1:
-                            BasicConfig.pushScreenCaptureStackInto_RightPageMainStackView();
-                            break;
-                        default:
-                            break;
-                        }
+                        if (model.stackName)
+                            root.stackRequested(model.stackName)
                     }
                     onEntered: {
                         root.itemHovered_index = model.index
                         root.mouseIsInCaptionBar = true
+                        if (model.stackName) {
+                            hoverPreloadTimer.stackName = model.stackName
+                            hoverPreloadTimer.restart()
+                        }
                     }
                     onExited: {
                         if (root.itemHovered_index === model.index) {
                             root.itemHovered_index = -1
                             root.mouseIsInCaptionBar = false
                         }
+                        if (hoverPreloadTimer.stackName === model.stackName)
+                            hoverPreloadTimer.stop()
                     }
                 }
             }
@@ -314,17 +328,12 @@ Rectangle {
         ListElement {
             iconImage: "qrc:/image/ep_collection-tag.-no-middle-transparent.png"
             iconText: "我整合的音乐"
-            pageName: "LocalMusicPage"
+            stackName: "IntegratedMusicStack"
         }
         ListElement {
-            iconImage: "qrc:/image/thesvg_netease-cloud-music.png"
-            iconText: "从网易云搜索"
-            pageName: "SearchMusicPage"
-        }
-        ListElement {
-            iconImage: "qrc:/image/oran7_qq_music.svg"
-            iconText: "从 QQ 音乐搜索"
-            pageName: "QQMusicPage"
+            iconImage: "qrc:/image/oran7_music_terminal.png"
+            iconText: "集成音乐终端"
+            stackName: "MusicTerminalStack"
         }
     }
     //中间的列表
@@ -344,15 +353,6 @@ Rectangle {
                 width: root.simpleMode ? 42 : 160
                 Behavior on x { NumberAnimation { duration: 150 } }
                 Behavior on width { NumberAnimation { duration: 150 } }
-
-                Connections {
-                    target: BasicConfig
-                    function onFocusCurrent_SelectedMenuModel(pageName_) {
-                        if (pageName === pageName_) {
-                            root.itemSelected_index = model.index + topListModel.count
-                        }
-                    }
-                }
 
                 Image {
                     id: middleListImageIcon
@@ -398,30 +398,24 @@ Rectangle {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        root.itemSelected_index = model.index + topListModel.count
-                        switch (index) {
-                        case 0:
-                            BasicConfig.pushLocalMusicStackInto_RightPageMainStackView();
-                            break;
-                        case 1:
-                            BasicConfig.pushSearchMusicStackInto_RightPageMainStackView();
-                            break;
-                        case 2:
-                            BasicConfig.pushQQMusicStackInto_RightPageMainStackView();
-                            break;
-                        default:
-                            break;
-                        }
+                        if (model.stackName)
+                            root.stackRequested(model.stackName)
                     }
                     onEntered: {
                         root.itemHovered_index = model.index + topListModel.count
                         root.mouseIsInCaptionBar = true
+                        if (model.stackName) {
+                            hoverPreloadTimer.stackName = model.stackName
+                            hoverPreloadTimer.restart()
+                        }
                     }
                     onExited: {
                         if (root.itemHovered_index === model.index + topListModel.count) {
                             root.itemHovered_index = -1
                             root.mouseIsInCaptionBar = false
                         }
+                        if (hoverPreloadTimer.stackName === model.stackName)
+                            hoverPreloadTimer.stop()
                     }
                 }
             }
@@ -480,6 +474,7 @@ Rectangle {
     //Oran7MainUiSetting_OpenImage
     Image {
         id: oran7MainUiSetting_openImage
+        objectName: "oran7MainUiSetting_openImage"
 
         x: root.enableCentering ? parent.width/2 - width/2 : 7
         Behavior on x { NumberAnimation { duration: Oran7Theme.Primary.durationMid } }

@@ -110,6 +110,7 @@ class Oran7RecordingFeed
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_value.alive = false;
+        m_value.device.reset();
         m_outputs.clear();
         if (m_scene)
             m_scene->outputActive.store(false);

@@ -56,7 +56,6 @@ Item {
         color: root.checked ? Qt.rgba(root.onColor.r, root.onColor.g, root.onColor.b, pointer.containsMouse ? 0.4 : 0.32)
             : pointer.containsMouse ? Qt.lighter(root.offColor, 1.12) : root.offColor
         border.color: root.activeFocus ? root.onColor : root.borderColor
-        Behavior on color { ColorAnimation { duration: 180 } }
         Behavior on border.color { ColorAnimation { duration: 180 } }
         Rectangle {
             id: thumb

@@ -17,6 +17,7 @@ Item {
 
     // 属性定义
     property bool checked: false
+    property bool autoToggle: true
     property color onColor: Oran7Theme.Oran7MainGUI.themeColor
     property color offColor: Oran7MainUiSetting.itemBackColor
     property color borderColor: Oran7MainUiSetting.isDarkMode ? root.onColor : root.offColor
@@ -79,8 +80,10 @@ Item {
     MouseArea {
         anchors.fill: parent
         onClicked: {
-            root.checked = !root.checked;
-            root.switchToggleChanged(checked);
+            const nextChecked = !root.checked;
+            if (root.autoToggle)
+                root.checked = nextChecked;
+            root.switchToggleChanged(nextChecked);
         }
 
         // 可选：添加悬停效果

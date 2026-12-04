@@ -7,6 +7,7 @@
 #include <QTest>
 #include <QSemaphore>
 #include <QTimer>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
@@ -81,7 +82,9 @@ static void checkRoamLikedReadiness() {
                     if (!gate->tryAcquire(1,1500) || fail) return {};
                     return QVariantMap{{"playlistId",88},{"songs",QVariantList{song(1)}}};
                 }
-                ++*requests; return QVariantList{song(1),song(2)};
+                const int batch = ++*requests;
+                if (batch == 1) return QVariantList{song(1),song(2),song(4),song(5),song(6),song(7)};
+                return QVariantList{song(8)};
             }, [](qint64){}, [](qint64,bool){} });
         check(service.fetchLiked(),"liked preload accepted before roam");
         Oran7PlaybackViewModel queue(tracks,state,service);
@@ -96,10 +99,12 @@ static void checkRoamLikedReadiness() {
         gate->release();
         if (fail) {
             until([&]{return stops==1;});
+            check(service.likedLoadFailed() && !service.likedFetching(), "failed cloud list stays refreshable");
             check(*requests==0 && played==3,"failed liked preload never treats unknown membership as an empty liked list");
         } else {
-            until([&]{return played==2;});
-            check(*requests==1,"liked completion resumes one filtered recommendation request");
+            until([&]{return played==2 && !queue.recommendationBusy();});
+            check(*requests==2 && tracks.recommendations()->count()==6,
+                  "liked completion resumes filtered playback and replenishes five pending recommendations");
         }
         queue.shutdown(); service.shutdown(); gate->release(); Oran7Async::waitForDone();
     }
@@ -169,6 +174,66 @@ static void checkSlowRecommendationResponsiveness() {
         queue.shutdown();cloud.shutdown();gate->release(8);Oran7Async::waitForDone();
     }
 }
+static void checkRecommendationWindow() {
+    Oran7TrackLibrary tracks;
+    Oran7PlaybackState state;
+    auto batch = std::make_shared<std::atomic_int>(0);
+    Oran7CloudMusicService cloud(tracks, {
+        [] { return QVariantMap{{"isLoggedIn", true}, {"cookie", "window-fixture"}}; },
+        [batch](const QString& operation, const QVariantMap&) -> QVariant {
+            if (operation == "fetchLikedSongs")
+                return QVariantMap{{"playlistId", 1}, {"songs", QVariantList{}}};
+            QVariantList result;
+            const int first = 1000 + batch->fetch_add(1) * 20;
+            for (int i = 0; i < 20; ++i) result.append(song(first + i));
+            return result;
+        }, [](qint64) {}, [](qint64, bool) {} });
+    Oran7PlaybackViewModel queue(tracks, state, cloud);
+    QObject::connect(&queue, &Oran7PlaybackViewModel::trackRequested, [&](const QVariantMap& fields, bool) {
+        state.selectTrack(*Oran7Track::fromVariantMap(fields));
+    });
+    QObject::connect(tracks.recommendations(), &Oran7TrackListModel::countChanged, [&] {
+        check(tracks.recommendations()->count() <= 100, "recommendation publication never exceeds 100 rows");
+    });
+    check(queue.selectRecommendation(4), "bounded recommendation mode starts");
+    until([&] { return !queue.recommendationBusy() && tracks.recommendations()->count() == 20; });
+    QList<qint64> played{state.currentTrack().songId};
+    int maxCount = tracks.recommendations()->count();
+    for (int step = 0; step < 100; ++step) {
+        queue.advance(1);
+        played.append(state.currentTrack().songId);
+        until([&] { return !queue.recommendationBusy(); });
+        maxCount = std::max(maxCount, tracks.recommendations()->count());
+        const int current = tracks.recommendations()->indexOfSongId(state.currentTrack().songId);
+        check(current == std::min(74, step + 1) && tracks.recommendations()->count() <= 100,
+              "forward playback keeps a 75-row history and a replenished recommendation window");
+    }
+    check(maxCount >= 75 && tracks.recommendations()->count() == 94,
+          "the full recommendation window stays within the new hundred-row ceiling");
+    for (int i = 0; i < 75; ++i)
+        check(tracks.recommendations()->get(i).value("songId").toLongLong() == played[played.size() - 75 + i],
+              "the history window contains the latest seventy-five consumed songs in order");
+    const int fullCount = tracks.recommendations()->count();
+    for (int i = 1; i <= 3; ++i) {
+        queue.advance(-1);
+        check(state.currentTrack().songId == played[played.size() - 1 - i]
+                  && tracks.recommendations()->count() == fullCount,
+              "previous song replays history without dropping newer history or pending recommendations");
+    }
+    tracks.addLikedTrack(tracks.recommendations()->get(2));
+    queue.setRoamFilterLiked(true);
+    check(tracks.recommendations()->count() == fullCount, "filtering while replaying history preserves all consumed songs");
+    const int pendingIndex = tracks.recommendations()->count() - 1;
+    check(queue.activate(tracks.recommendations(), pendingIndex), "direct selection of a pending song succeeds");
+    until([&] { return !queue.recommendationBusy(); });
+    check(tracks.recommendations()->indexOfSongId(state.currentTrack().songId) == 74
+              && tracks.recommendations()->count() == 95,
+          "direct selection trims history safely and replenishes a full twenty-song batch");
+    queue.shutdown();
+    cloud.shutdown();
+    Oran7Async::waitForDone();
+}
+
 int main(int argc,char**argv) {
     QCoreApplication app(argc,argv);
     Oran7TrackLibrary tracks; Oran7PlaybackState playback;
@@ -199,6 +264,12 @@ int main(int argc,char**argv) {
     check(!tracks.isLiked(2) && cloud.likedDirty(),"inflight snapshot does not overwrite optimistic edit");
     tracks.replaceSearchResults({song(1),song(2),song(3)});
     check(!queue.activate(tracks.search(),-1),"invalid row ignored");
+    auto reorderOnActivate = QObject::connect(&queue, &Oran7PlaybackViewModel::musicActivated,
+        [&] { tracks.search()->moveTrack(0, 1); });
+    check(queue.activate(tracks.search(), 0) && played.value("songId") == 1,
+          "a row change during activation keeps the clicked song");
+    QObject::disconnect(reorderOnActivate);
+    tracks.search()->moveTrack(1, 0);
     check(queue.activate(tracks.search(),1) && !restart && played.value("songId")==2 && queue.owner()=="search","single click path");
     tracks.search()->moveTrack(1,0); queue.advance(1);
     check(played.value("songId")==1 && restart,"next uses stable track identity after reorder");
@@ -213,7 +284,10 @@ int main(int argc,char**argv) {
     playback.setMode(0); queue.activate(tracks.search(),0); const auto first=playback.currentTrack().songId;
     const int before=plays; queue.resolveFailed(9999);
     check(plays==before,"stale failure ignored");
-    queue.resolveFailed(first); queue.resolveFailed(playback.currentTrack().songId); queue.resolveFailed(playback.currentTrack().songId);
+    queue.resolveFailed(first);
+    check(plays==before && playback.currentTrack().songId==first,"failure keeps a manually selected song");
+    queue.advance(1);
+    queue.resolveFailed(playback.currentTrack().songId); queue.resolveFailed(playback.currentTrack().songId); queue.resolveFailed(playback.currentTrack().songId);
     check(stops==1,"full round of failures stops");
     queue.activate(tracks.search(),0); playback.setMode(3); queue.advance(1);
     const int waitingPlays=plays; gate->release(); until([&]{return plays>waitingPlays;});
@@ -246,5 +320,6 @@ int main(int argc,char**argv) {
     checkRoamLikedReadiness();
     checkRecommendationModes();
     checkSlowRecommendationResponsiveness();
+    checkRecommendationWindow();
     std::printf("PASS: %d policy checks\n",count);
 }

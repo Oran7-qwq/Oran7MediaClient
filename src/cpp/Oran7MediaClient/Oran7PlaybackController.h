@@ -31,7 +31,8 @@ public:
     Oran7PlaybackController(Oran7PlaybackState& state, Oran7RenderHooks render);
     ~Oran7PlaybackController() override;
 
-    void prepare(QString source, bool musicPlayback = true);
+    void prepare(QString source, bool musicPlayback = true, QString musicIdentity = {});
+    bool toggleMusicTrack(const QString& identity);
     void toggle();
     void stop();
     // 兼容 stopRequested：内部切歌停止旧实例时保留新目标和延迟起播。
@@ -53,6 +54,7 @@ public:
     QString source() const { return m_source; }
     QString playingSource() const;
     bool hasPlayer() const { return bool(m_player); }
+    bool isMusicPlayback() const { return m_musicPlayback; }
     bool isShuttingDown() const { return m_shutdown; }
     void whenPlayersReleased(std::function<void()> callback);
 
@@ -86,9 +88,10 @@ private:
     std::shared_ptr<Oran7EventMailbox> m_mailbox;
     QTimer m_progressTimer;
     QTimer m_switchTimer;
-    QElapsedTimer m_callTimer;
     QElapsedTimer m_memoryTimer;
     QString m_source;
+    QString m_targetMusicIdentity;
+    QString m_playingMusicIdentity;
     quint64 m_generation = 0;
     quint64 m_commandRevision = 0;
     bool m_pendingSwitch = false;

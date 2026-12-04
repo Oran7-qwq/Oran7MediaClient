@@ -291,8 +291,8 @@ Item {
         running: root.dynamicGradient
 
         onTriggered: {
-            root.animateToGradient(root._dynamicIndex)
             root._dynamicIndex = root.normalizedIndex(root._dynamicIndex + 1)
+            root.animateToGradient(root._dynamicIndex)
         }
     }
 }

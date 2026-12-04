@@ -6,7 +6,7 @@
       {
         "id": "7ccd67c9b51cbcd5",
         "type": "tabs",
-        "dimension": 19.138418079096045,
+        "dimension": 19.31637519872814,
         "children": [
           {
             "id": "eb7bb98593e92657",
@@ -14,7 +14,7 @@
             "state": {
               "type": "outline",
               "state": {
-                "file": "MODULES - 模块.md",
+                "file": "未命名.base",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
@@ -28,7 +28,7 @@
       {
         "id": "c5c58a90f9f3901a",
         "type": "tabs",
-        "dimension": 80.86158192090396,
+        "dimension": 80.68362480127186,
         "children": [
           {
             "id": "b48015e9b534c005",
@@ -48,14 +48,25 @@
             "id": "130c6d4cf1265002",
             "type": "leaf",
             "state": {
-              "type": "markdown",
+              "type": "bases",
               "state": {
-                "file": "MODULES - 模块.md",
-                "mode": "source",
-                "source": false
+                "file": "未命名.base",
+                "viewName": "视图"
               },
-              "icon": "lucide-file",
-              "title": "MODULES - 模块"
+              "icon": "lucide-table",
+              "title": "未命名"
+            }
+          },
+          {
+            "id": "a9ec9e3674b57fa6",
+            "type": "leaf",
+            "state": {
+              "type": "release-notes",
+              "state": {
+                "currentVersion": "1.14.4"
+              },
+              "icon": "lucide-book-up",
+              "title": "版本说明 1.14.4"
             }
           }
         ],
@@ -121,8 +132,7 @@
       }
     ],
     "direction": "horizontal",
-    "width": 200,
-    "collapsed": true
+    "width": 265.1485176086426
   },
   "right": {
     "id": "8eb9d4bdfe916286",
@@ -227,11 +237,14 @@
       "bases:新建数据库": false
     }
   },
-  "active": "130c6d4cf1265002",
+  "active": "4586d2ca8c2eb04f",
   "lastOpenFiles": [
+    "ADR/0000-template.md",
+    "未命名.base",
+    "MODULES - 模块.md",
+    "未命名",
     "modules/Player - 播放内核.md",
     "ARCHITECTURE - 架构.md",
-    "MODULES - 模块.md",
     "modules/Core - 单例与胶水层.md",
     "modules",
     "PATTERNS - 设计模式与约定.md",
@@ -241,7 +254,6 @@
     "RESOURCES - 资源.md",
     "UI设计最小方案.md",
     "ARCHITECTURE.md",
-    "ADR/0000-template.md",
     "2026-09-08.md",
     "未命名.canvas",
     "INTERFACES.md",

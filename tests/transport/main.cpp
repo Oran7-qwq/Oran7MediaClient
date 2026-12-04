@@ -9,9 +9,11 @@
 #include <QSignalSpy>
 #include <QProcess>
 #include <QFileInfo>
+#include <QFile>
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QDir>
+#include <algorithm>
 #include <mutex>
 #include <atomic>
 #include <future>
@@ -28,6 +30,20 @@ static void check(bool ok,const char* text){++checks;if(!ok){std::fprintf(stderr
 template<class F>static void until(F predicate){QElapsedTimer timer;timer.start();while(!predicate()&&timer.elapsed()<6000){QCoreApplication::processEvents();QThread::msleep(1);}check(predicate(),"等待本机 HTTP/进程事件超时");}
 int main(int argc,char** argv){
  QCoreApplication app(argc,argv);
+ const auto arguments = app.arguments();
+ if (arguments.contains("--write-out")) {
+  const int tlsMax = arguments.indexOf("--tls-max");
+  if (tlsMax < 0 || arguments.last().endsWith("/always-fails")) {
+   std::fputs("000", stdout);
+   return 35;
+  }
+  check(arguments.contains("--tlsv1.2") && arguments.value(tlsMax + 1) == "1.2" &&
+        !arguments.contains("--insecure"), "重试使用 TLS 1.2 且保留证书校验");
+  QFile output(arguments.value(arguments.indexOf("--output") + 1));
+  check(output.open(QIODevice::WriteOnly) && output.write("retry-success") == 13, "写入重试成功响应");
+  std::fputs("200", stdout);
+  return 0;
+ }
  qInstallMessageHandler([](QtMsgType,const QMessageLogContext&,const QString& text){
   {std::lock_guard<std::mutex> lock(logMutex);logs.append(text);}
   if(text.contains("Ncm HTTP request=")) {
@@ -37,10 +53,19 @@ int main(int argc,char** argv){
  });
  QTcpServer server;check(server.listen(QHostAddress::LocalHost,0),"本机 fixture server 启动");
  QList<QByteArray> received;
+ int rejectedTlsConnections = 0;
  QObject::connect(&server,&QTcpServer::newConnection,[&]{while(server.hasPendingConnections()){
   auto* socket=server.nextPendingConnection();auto buffer=std::make_shared<QByteArray>();auto replied=std::make_shared<bool>(false);
   QObject::connect(socket,&QTcpSocket::readyRead,socket,[&,socket,buffer,replied]{
-   *buffer+=socket->readAll();if(*replied)return;auto end=buffer->indexOf("\r\n\r\n");if(end<0)return;
+   *buffer+=socket->readAll();if(*replied)return;
+   if (buffer->startsWith(char(0x16))) {
+    *replied = true;
+    ++rejectedTlsConnections;
+    socket->write("HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    socket->disconnectFromHost();
+    return;
+   }
+   auto end=buffer->indexOf("\r\n\r\n");if(end<0)return;
    auto match=QRegularExpression("Content-Length: (\\d+)",QRegularExpression::CaseInsensitiveOption).match(QString::fromLatin1(buffer->left(end)));
    const int length=match.hasMatch()?match.captured(1).toInt():0;if(buffer->size()<end+4+length)return;
    *replied=true;received.append(*buffer);if(buffer->contains("/never"))return;
@@ -78,11 +103,37 @@ int main(int argc,char** argv){
  check(startError[0][0].toULongLong()==missing.id&&startError[0][1]=="missing","进程无法启动时发一次带 ID 的错误");
  NcmRequest unavailable;unavailable.tag="refused";unavailable.isPost=false;unavailable.url=QUrl("http://127.0.0.1:1/?token=fixture-secret");transport.send(unavailable);
  until([&]{return failed.size()==1;});check(failed[0][0].toULongLong()==unavailable.id&&!failed[0][2].toString().contains("fixture-secret"),"curl 失败只返回脱敏错误与 ID");
+ CurlHttpClient tlsFixture(nullptr, app.applicationFilePath(), requestRoot.path());
+ QSignalSpy tlsDone(&tlsFixture, &CurlHttpClient::requestFinished), tlsFailed(&tlsFixture, &CurlHttpClient::requestError);
+ NcmRequest tlsRequest;
+ tlsRequest.url = QUrl("https://fixture.test/recover");
+ tlsRequest.tag = "verifyLogin";
+ tlsFixture.send(tlsRequest);
+ until([&] { return tlsDone.size() == 1 || !tlsFailed.isEmpty(); });
+ check(tlsFailed.isEmpty() && tlsDone[0][0].toULongLong() == tlsRequest.id &&
+       tlsDone[0][3].toByteArray() == "retry-success", "TLS 握手失败后以同一请求编号重试并返回一次成功");
+ tlsRequest.id = NcmRequest::nextId();
+ tlsRequest.url = QUrl("https://fixture.test/always-fails");
+ tlsFixture.send(tlsRequest);
+ until([&] { return tlsFailed.size() == 1; });
+ check(tlsFailed[0][0].toULongLong() == tlsRequest.id, "TLS 重试失败后返回原请求的错误");
  struct Oran7BlockingResult {bool ok;int status;QByteArray body;QString error;};
  NcmRequest block;block.tag="blocking";block.url=QUrl(base+"/blocking");block.body="body-secret";
  auto future=std::async(std::launch::async,[block]{Oran7BlockingResult r{};r.ok=ncm::blockingCurl(block,&r.body,&r.status,&r.error,2000);return r;});
  until([&]{return future.wait_for(std::chrono::milliseconds(0))==std::future_status::ready;});auto result=future.get();
  check(result.ok&&result.status==200&&result.body=="response-secret","阻塞传输真实本机 HTTP 成功");
+ auto rejectedTls = std::async(std::launch::async, [port = server.serverPort()] {
+  NcmRequest request;
+  request.tag = "likedFixture";
+  request.url = QUrl("https://127.0.0.1:" + QString::number(port) + "/liked");
+  Oran7BlockingResult out{};
+  out.ok = ncm::blockingCurl(request, &out.body, &out.status, &out.error, 3500);
+  return out;
+ });
+ until([&] { return rejectedTls.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready; });
+ const auto rejected = rejectedTls.get();
+ check(!rejected.ok && rejected.error.contains("35") && rejectedTlsConnections == 2,
+       "列表使用的阻塞传输在 TLS 握手失败后只重试一次");
  auto timeout=std::async(std::launch::async,[base]{NcmRequest r;r.isPost=false;r.url=QUrl(base+"/never?token=fixture-secret");Oran7BlockingResult out{};out.ok=ncm::blockingCurl(r,&out.body,&out.status,&out.error,150);return out;});
  until([&]{return timeout.wait_for(std::chrono::milliseconds(0))==std::future_status::ready;});const auto timed=timeout.get();check(!timed.ok&&!timed.error.contains("fixture-secret"),"毫秒超时正确转为 curl 秒，失败错误脱敏");
  QTemporaryDir pendingRoot;
@@ -91,6 +142,10 @@ int main(int argc,char** argv){
  until([&]{return received.size()>beforePending;});retiring.reset();
  check(QDir(pendingRoot.path()).entryList(QDir::Dirs|QDir::NoDotAndDotDot).isEmpty(),"传输析构在后台终止进程并清理未完成请求目录");
  {std::lock_guard<std::mutex> lock(logMutex);
+ check(std::count_if(logs.cbegin(), logs.cend(), [](const QString& log) {
+    return log.contains("verifyLogin") && (log.contains("tlsRetry= true") || log.contains("tlsRetry=true"));
+ }) == 1,
+       "持续 TLS 失败只进行一次兼容重试");
  check(!logs.join('\n').contains("fixture-secret")&&!logs.join('\n').contains("response-secret"),"所有传输日志不含 Cookie、URL token 或响应正文");}
  std::printf("PASS: %d real curl transport checks (loopback only), correlation, encoding, failure, timeout, RAII and log redaction\n",checks);
 }

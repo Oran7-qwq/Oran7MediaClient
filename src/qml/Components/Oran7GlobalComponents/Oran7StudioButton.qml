@@ -22,6 +22,7 @@ Button {
     topPadding: 6; bottomPadding: 6
     font.pixelSize: 13
     font.bold: primary
+    hoverEnabled: true
     opacity: enabled ? 1 : 0.45
     contentItem: Text {
         text: (root.symbol.length ? root.symbol + "  " : "") + root.text
@@ -39,6 +40,5 @@ Button {
             : root.checked ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.14) : root.down ? Qt.darker(root.hoverColor, 1.12) : root.hovered ? root.hoverColor : root.surfaceColor
         border.width: 1
         border.color: root.activeFocus || root.checked ? root.accentColor : root.primary ? "transparent" : root.borderColor
-        Behavior on color { ColorAnimation { duration: root.polished ? 170 : 100 } }
     }
 }

@@ -4,7 +4,12 @@
 /**
  * @brief flush_pkt  be extern   刷新标志数据包(空包仅作处理标志)
  */
-AVPacket flush_pkt;
+AVPacket flush_pkt = [] {
+    static uint8_t flushTag;
+    AVPacket packet{};
+    packet.data = &flushTag;
+    return packet;
+}();
 
 /**
  *  @brief saved default volum be extern
@@ -40,7 +45,9 @@ static int packet_queue_put_private(PacketQueue *q, AVPacket *pkt)
         pkt1->pkt = *pkt;
         q->serial++;
         av_log(NULL, AV_LOG_INFO, "[Update Serial:]%s serial=%d\n",
-               av_get_media_type_string(q->type), q->serial);
+               av_get_media_type_string(q->type), q->serial.load());
+    } else if (!pkt->data && pkt->size == 0) {
+        pkt1->pkt = *pkt; // EOF 空包保持 data=nullptr，解码器才会排出尾帧。
     } else {
         //拷贝AVPacket(浅拷贝，AVPacket.data等内存并没有拷贝)
         //pkt1->pkt = *pkt;//<---Discard 2026/2/3
@@ -92,7 +99,7 @@ int packet_queue_put(PacketQueue *q, AVPacket *pkt)
     SDL_UnlockMutex(q->mutex);
 
     //只要不是 flush_pkt，就应该 unref 释放“读线程手里的那份”:private里已经 ref 了一份
-    if (pkt->data!= flush_pkt.data)
+    if (pkt != &flush_pkt)
         av_packet_unref(pkt);       //放入失败，释放AVPacket
 
     return ret;
@@ -106,11 +113,9 @@ int packet_queue_put(PacketQueue *q, AVPacket *pkt)
  */
 int packet_queue_put_nullpacket(PacketQueue *q, int stream_index)
 {
-    AVPacket *pkt = av_packet_alloc();
-    pkt->data = NULL;
-    pkt->size = 0;
-    pkt->stream_index = stream_index;
-    return packet_queue_put(q, pkt);
+    AVPacket pkt{};
+    pkt.stream_index = stream_index;
+    return packet_queue_put(q, &pkt);
 }
 
 /**
@@ -120,7 +125,12 @@ int packet_queue_put_nullpacket(PacketQueue *q, int stream_index)
  */
 int packet_queue_init(PacketQueue *q,AVMediaType type)
 {
-    memset(q, 0, sizeof(PacketQueue));
+    q->first_pkt = q->last_pkt = nullptr;
+    q->nb_packets = q->size = 0;
+    q->duration = 0;
+    q->serial = 0;
+    q->cond = nullptr;
+    q->abort_request = 1;
     q->mutex = SDL_CreateMutex();
     if (!q->mutex) {
         av_log(NULL, AV_LOG_FATAL, "SDL_CreateMutex(): %s\n", SDL_GetError());
@@ -131,8 +141,6 @@ int packet_queue_init(PacketQueue *q,AVMediaType type)
         av_log(NULL, AV_LOG_FATAL, "SDL_CreateCond(): %s\n", SDL_GetError());
         return AVERROR(ENOMEM);
     }
-    q->abort_request = 1;
-
     q->type=type;
     return 0;
 }
@@ -428,13 +436,15 @@ void frame_queue_next(FrameQueue *f)
 {
     if (f->keep_last && !f->rindex_shown)
     {
+        SDL_LockMutex(f->mutex);
         f->rindex_shown = 1;
+        SDL_UnlockMutex(f->mutex);
         return;
     }
     frame_queue_unref_item(&f->queue[f->rindex]);
+    SDL_LockMutex(f->mutex);
     if (++f->rindex == f->max_size)
         f->rindex = 0;
-    SDL_LockMutex(f->mutex);
     f->size--;
     SDL_CondSignal(f->cond);// 当frame_queue_peek_writable在等待时可以唤醒
     SDL_UnlockMutex(f->mutex);
@@ -447,7 +457,10 @@ void frame_queue_next(FrameQueue *f)
  */
 int frame_queue_nb_remaining(FrameQueue *f)
 {
-    return f->size - f->rindex_shown;
+    SDL_LockMutex(f->mutex);
+    const int count = f->size - f->rindex_shown;
+    SDL_UnlockMutex(f->mutex);
+    return count;
 }
 
 /**
@@ -471,29 +484,46 @@ int64_t frame_queue_last_pos(FrameQueue *f)
  * clock=c->pts_drift+现在的时候
  * get_clock(&is->vidclk) ==is->vidclk.pts, av_gettime_relative() / 1000000.0 -is->vidclk.last_updated  +is->vidclk.pts
  */
-double get_clock(Clock *c)
+static double clock_value(const Clock *c, double time)
 {
-    //printf("*c->queue_serial:%d  c->serial:%d\n",*c->queue_serial,c->serial);
     if (*c->queue_serial != c->serial)
-    {
-        //printf("*c->queue_serial:%d  c->serial:%d\n",*c->queue_serial,c->serial);
-        return NAN; // 不是同一个播放序列，时钟是无效
-    }
+        return NAN;
     if (c->paused)
-        return c->pts;  // 暂停的时候返回的是pts
-    else
-    {
-        double time = av_gettime_relative() / 1000000.0;
-        return c->drift + time - (time - c->last_updated) * (1.0 - c->speed);
-    }
+        return c->pts;
+    return c->drift + time - (time - c->last_updated) * (1.0 - c->speed);
 }
 
-void set_clock_at(Clock *c, double pts,int serial, double time)
+double get_clock(Clock *c)
 {
-    c->pts		= pts;                      /* 当前帧的pts */
-    c->last_updated = time;                 /* 最后更新的时间，实际上是当前的一个系统时间 */
-    c->drift	= c->pts - time;        /* 当前帧pts和系统时间的差值，正常播放情况下两者的差值应该是比较固定的，因为两者都是以时间为基准进行线性增长 */
-    c->serial = serial;
+    SDL_LockMutex(c->mutex);
+    const double value = clock_value(c, av_gettime_relative() / 1000000.0);
+    SDL_UnlockMutex(c->mutex);
+    return value;
+}
+
+void set_clock_at(Clock *c, double pts, int serial, double time)
+{
+    SDL_LockMutex(c->mutex);
+    if (!c->paused) {
+        c->pts = pts;
+        c->last_updated = time;
+        c->drift = pts - time;
+        c->serial = serial;
+    }
+    SDL_UnlockMutex(c->mutex);
+}
+
+void set_clock_paused(Clock *c, bool paused)
+{
+    SDL_LockMutex(c->mutex);
+    if (c->paused != paused) {
+        const double time = av_gettime_relative() / 1000000.0;
+        c->pts = clock_value(c, time);
+        c->last_updated = time;
+        c->drift = c->pts - time;
+        c->paused = paused;
+    }
+    SDL_UnlockMutex(c->mutex);
 }
 
 void set_clock(Clock *c, double pts,int serial)
@@ -503,7 +533,7 @@ void set_clock(Clock *c, double pts,int serial)
 }
 
 
-void init_clock(Clock *c,int *queue_serial)
+void init_clock(Clock *c, const std::atomic<int> *queue_serial)
 {
     memset(c, 0, sizeof(Clock));
     c->mutex=SDL_CreateMutex();

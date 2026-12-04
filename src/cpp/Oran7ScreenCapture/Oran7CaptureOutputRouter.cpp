@@ -193,10 +193,41 @@ Oran7CaptureFrameConverter::Frame Oran7CaptureOutputRouter::composeScene(
     return blackCanvas();
 }
 
+std::shared_ptr<AVFrame> Oran7CaptureOutputRouter::sampleLayer(const Oran7CaptureScene::Layer& layer,
+                                                               const AVFrame* primary,
+                                                               const std::shared_ptr<AVFrame>& auxiliary,
+                                                               int64_t nowUs)
+{
+    // 每层只保留一个采样帧；辅助源帧头直接共享，主源只克隆帧头和纹理租约。
+    auto& sample = m_sceneSamples[layer.id];
+    if (sample.source != layer.frames || sample.primary != layer.primary || sample.fps != layer.fps)
+    {
+        sample = {};
+        sample.source = layer.frames;
+        sample.primary = layer.primary;
+        sample.fps = layer.fps;
+    }
+    if (layer.primary ? !primary : !auxiliary)
+    {
+        sample.frame.reset();
+        sample.pacer = {};
+    }
+    else if (sample.pacer.take(layer.fps, nowUs))
+    {
+        if (layer.primary)
+            sample.frame = Oran7CaptureFrameConverter::Frame(av_frame_clone(primary));
+        else
+            sample.frame = auxiliary;
+    }
+    return sample.frame;
+}
+
 Oran7CaptureOutputRouter::Statistics Oran7CaptureOutputRouter::submit(const AVFrame* source, int64_t nowUs)
 {
     Statistics stats;
     const auto outputs = m_feed->outputs();
+    if (outputs.empty())
+        m_sceneSamples.clear();
     for (auto it = m_routes.begin(); it != m_routes.end();)
     {
         if (std::none_of(outputs.begin(), outputs.end(), [&](const auto& o) { return o.id == it->first; }))
@@ -234,6 +265,16 @@ Oran7CaptureOutputRouter::Statistics Oran7CaptureOutputRouter::submit(const AVFr
     if (m_feed->scene())
     {
         const auto layers = m_feed->scene()->layers();
+        for (auto it = m_sceneSamples.begin(); it != m_sceneSamples.end();)
+        {
+            const bool active = std::any_of(layers.begin(), layers.end(), [&](const auto& layer) {
+                return layer.id == it->first && layer.fps > 0 && !layer.composition.removed;
+            });
+            if (active)
+                ++it;
+            else
+                it = m_sceneSamples.erase(it);
+        }
         std::map<const Oran7SceneFrameMailbox*, std::shared_ptr<AVFrame>> sampled;
         scene.reserve(layers.size());
         for (const auto& layer : layers)
@@ -246,7 +287,10 @@ Oran7CaptureOutputRouter::Statistics Oran7CaptureOutputRouter::submit(const AVFr
                     frame->second = layer.frames->latest();
                 auxiliary = frame->second;
             }
-            scene.push_back({layer.composition, std::move(auxiliary), layer.primary, layer.image});
+            const bool sample = layer.fps > 0 && !layer.composition.removed;
+            if (sample)
+                auxiliary = sampleLayer(layer, source, auxiliary, nowUs);
+            scene.push_back({layer.composition, std::move(auxiliary), layer.primary && !sample, layer.image});
         }
     }
     const bool sharePixels = dueCount == 2 && due[0].output->width == due[1].output->width

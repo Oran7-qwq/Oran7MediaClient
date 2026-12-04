@@ -51,6 +51,39 @@ int main(int argc, char** argv) {
     {
         Oran7Fixture fixture;
         auto& c = fixture.controller;
+        Oran7Track track;
+        track.songId = 5521;
+        track.isVip = true;
+        const QString resolved = "https://cdn.test/audio/opaque-object.mp3";
+        c.prepare(resolved, true, track.playbackIdentity());
+        auto player = sessions.back();
+        player->push(FFP_MSG_FIND_STREAM_INFO);
+        player->push(FFP_MSG_PREPARED);
+        until([&] { return fixture.state.playing() && fixture.state.positionMs() >= 5000; }, "VIP CDN 已开始播放");
+
+        auto row = track;
+        row.path = "https://music.163.com/song/media/outer/url?id=5521.mp3";
+        auto other = row;
+        other.songId = 5522;
+        fixture.state.selectTrack(other);
+        check(!c.toggleMusicTrack(other.playbackIdentity()), "界面选中的另一首不能暂停当前实例");
+        const auto playerCount = sessions.size();
+        const auto position = fixture.state.positionMs();
+        check(c.toggleMusicTrack(row.playbackIdentity()), "列表的入口地址与 CDN 地址不同时仍暂停同一首歌");
+        until([&] { return fixture.state.state() == Oran7PlaybackState::Paused; }, "同曲点击触发暂停");
+        check(c.toggleMusicTrack(track.playbackIdentity()), "播放栏使用同曲身份继续播放");
+        until([&] { return fixture.state.playing(); }, "同曲继续播放");
+        check(sessions.size() == playerCount && c.playingSource() == resolved &&
+                  fixture.state.positionMs() >= position && fixture.accepted == 1,
+              "暂停和继续保持实例、解码地址与播放位置");
+
+        c.prepare(resolved, true, other.playbackIdentity());
+        until([&] { return sessions.size() == playerCount + 1; }, "同地址的另一曲仍创建新实例");
+        check(!c.toggleMusicTrack(row.playbackIdentity()), "切歌后旧曲目标立即失效");
+    }
+    {
+        Oran7Fixture fixture;
+        auto& c = fixture.controller;
         check(c.seekTo(1) == -1, "无播放器 seek 失败");
         c.setFocusedSource("restore.mp3");
         check(!c.hasPlayer() && c.source() == "restore.mp3", "恢复聚焦不启动播放器");
@@ -65,6 +98,11 @@ int main(int argc, char** argv) {
         until([&] { return fixture.state.durationMs() == 120000; }, "GUI 使用发生时的时长快照");
         first->push(FFP_MSG_PREPARED);
         until([&] { return fixture.state.state() == Oran7PlaybackState::Playing; }, "prepared 后自动开始");
+        first->push(FFP_MSG_BUFFERING_START);
+        until([&] { return fixture.state.buffering(); }, "将缓冲开始同步到界面");
+        check(fixture.state.playing(), "缓冲不改变用户的播放意图");
+        first->push(FFP_MSG_BUFFERING_END);
+        until([&] { return !fixture.state.buffering(); }, "将缓冲结束同步到界面");
         c.toggle();
         until([&] { return fixture.state.state() == Oran7PlaybackState::Paused; }, "暂停状态由 native 消息同步");
         c.toggle();
@@ -121,8 +159,9 @@ int main(int argc, char** argv) {
         wait(60);
         check(fixture.next == 1 && fixture.errors == 1 && fixture.state.state() == Oran7PlaybackState::Idle, "停止后丢弃旧 EOF/错误");
         c.prepare("shutdown.mp3");
-        wait(110);
+        until([&] { return c.hasPlayer(); }, "切歌回归测试先建立当前播放器");
         c.prepare("never.mp3");
+        check(c.source() == "never.mp3", "快速点选新曲目时接收最新音源");
         const auto beforeShutdown = sessions.size();
         c.shutdown();
         c.prepare("ignored.mp3");

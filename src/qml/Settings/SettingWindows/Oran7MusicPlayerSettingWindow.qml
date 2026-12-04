@@ -106,6 +106,10 @@ Oran7SettingsPanel {
                 Oran7ExpandItem{
                     expand: musicListViewSettings.expand
                     Column{
+                        id: playlistSettings
+                        readonly property string componentName: "Oran7MusicPlaylistView"
+                        readonly property var style: Oran7Theme.Oran7MusicPlaylistView
+
                         Oran7ColorSettingGroup {
                             objectName: "playlistBackgroundSettings"
                             title: qsTranslate("Oran7Ui", "列表背景颜色")
@@ -179,6 +183,43 @@ Oran7SettingsPanel {
                             sliderValueTo: 20
                             onCommitted: (value, thresholdPosition, ratio) =>{
                                 Oran7Theme.saveComponentToken(componentName,tokenName,value)
+                            }
+                        }
+                        Oran7NumSettingGroup {
+                            objectName: "playlistBackgroundOpacity"
+                            title: qsTranslate("Oran7Ui", "列表背景不透明度")
+                            value: playlistSettings.style.rowBackgroundOpacity ?? 1
+                            sliderValueFrom: 0
+                            sliderValueTo: 1
+                            stepSize: 0.05
+                            valueDecimals: 2
+                            onCommitted: value => Oran7Theme.saveComponentToken(playlistSettings.componentName, "rowBackgroundOpacity", value)
+                        }
+                        Oran7SettingItem {
+                            text: qsTranslate("Oran7Ui", "启用列表背景模糊")
+                            Oran7SwitchToggleItem {
+                                objectName: "playlistRowBlurSwitch"
+                                autoToggle: false
+                                checked: playlistSettings.style.rowBlurEnabled === true
+                                onSwitchToggleChanged: checked => Oran7Theme.saveComponentToken(playlistSettings.componentName, "rowBlurEnabled", checked)
+                            }
+                        }
+                        Repeater {
+                            model: [
+                                { key: "rowBlurAmount", title: qsTranslate("Oran7Ui", "模糊度"), minimum: 0, fallback: 0.65 },
+                                { key: "rowBlurSaturation", title: qsTranslate("Oran7Ui", "模糊饱和度"), minimum: -1, fallback: 0.30 },
+                                { key: "rowBlurContrast", title: qsTranslate("Oran7Ui", "模糊对比度"), minimum: -1, fallback: 0.30 }
+                            ]
+                            delegate: Oran7NumSettingGroup {
+                                required property var modelData
+                                objectName: "playlist_" + modelData.key
+                                title: modelData.title
+                                value: playlistSettings.style[modelData.key] ?? modelData.fallback
+                                sliderValueFrom: modelData.minimum
+                                sliderValueTo: 1
+                                stepSize: 0.05
+                                valueDecimals: 2
+                                onCommitted: value => Oran7Theme.saveComponentToken(playlistSettings.componentName, modelData.key, value)
                             }
                         }
                     }
@@ -276,15 +317,41 @@ Oran7SettingsPanel {
                         }
                         //<<---Oran7MusicPlayControls-Background
                         Oran7SettingItem{text:qsTranslate("Oran7Ui", "背景");fontBold:true;showTag:false}
+                        Oran7ColorSettingGroup {
+                            title: qsTranslate("Oran7Ui", "背景颜色")
+                            componentName: "Oran7MusicPlayControls"
+                            colorToken: "backgroundColor"
+                            checkedColor: Qt.alpha(Oran7Theme.Oran7MusicPlayControls.backgroundColor ?? "#ffffff", 1)
+                            onEnterOfTextFiled: text => Oran7Theme.saveComponentToken(componentName, colorToken, text)
+                            onColorReady: color => Oran7Theme.saveComponentToken(componentName, colorToken, String(color))
+                        }
+                        Oran7NumSettingGroup {
+                            title: qsTranslate("Oran7Ui", "背景不透明度")
+                            value: Oran7Theme.Oran7MusicPlayControls.backgroundOpacity ?? 0.02
+                            sliderValueFrom: 0
+                            sliderValueTo: 1
+                            stepSize: 0.01
+                            valueDecimals: 2
+                            onCommitted: value => Oran7Theme.saveComponentToken("Oran7MusicPlayControls", "backgroundOpacity", value)
+                        }
                         // --- Oran7MusicPlayControls-BlurEnabled ---
                         Oran7SettingItem {
                             text: qsTranslate("Oran7Ui", "启用模糊")
                             Oran7SwitchToggleItem {
+                                autoToggle: false
                                 checked: Oran7Theme.Oran7MusicPlayControls.blurEffectEnabled
                                 onSwitchToggleChanged: function (checked) {
                                     Oran7Theme.saveComponentToken("Oran7MusicPlayControls","blurEffectEnabled",checked)
                                 }
                             }
+                        }
+                        Oran7NumSettingGroup {
+                            title: qsTranslate("Oran7Ui", "磨砂描边宽度")
+                            value: Oran7Theme.Oran7MusicPlayControls.blurBorderWidth ?? 0
+                            sliderValueFrom: 0
+                            sliderValueTo: 6
+                            stepSize: 1
+                            onCommitted: value => Oran7Theme.saveComponentToken("Oran7MusicPlayControls", "blurBorderWidth", Math.round(value))
                         }
                         // --- Oran7MusicPlayControls-BlurEffect-saturation ---
                         Oran7NumSettingGroup{
@@ -380,16 +447,42 @@ Oran7SettingsPanel {
 
                         //<<---Background
                         Oran7SettingItem{text:qsTranslate("Oran7Ui", "背景");fontBold: true;showTag: false}
+                        Oran7ColorSettingGroup {
+                            title: qsTranslate("Oran7Ui", "背景颜色")
+                            componentName: "Oran7MusicLyricsWindow"
+                            colorToken: "backgroundColor"
+                            checkedColor: Qt.alpha(Oran7Theme.Oran7MusicLyricsWindow.backgroundColor ?? "#ffffff", 1)
+                            onEnterOfTextFiled: text => Oran7Theme.saveComponentToken(componentName, colorToken, text)
+                            onColorReady: color => Oran7Theme.saveComponentToken(componentName, colorToken, String(color))
+                        }
+                        Oran7NumSettingGroup {
+                            title: qsTranslate("Oran7Ui", "背景不透明度")
+                            value: Oran7Theme.Oran7MusicLyricsWindow.backgroundOpacity ?? 0.02
+                            sliderValueFrom: 0
+                            sliderValueTo: 1
+                            stepSize: 0.01
+                            valueDecimals: 2
+                            onCommitted: value => Oran7Theme.saveComponentToken("Oran7MusicLyricsWindow", "backgroundOpacity", value)
+                        }
                         // --- LyricsWin_Background-BlurEnabled ---
                         Oran7SettingItem {
                             text: qsTranslate("Oran7Ui", "启用模糊")
                             showTag: false
                             Oran7SwitchToggleItem {
+                                autoToggle: false
                                 checked: Oran7Theme.Oran7MusicLyricsWindow.blurEffectEnabled
                                 onSwitchToggleChanged: function (checked) {
                                     Oran7Theme.saveComponentToken("Oran7MusicLyricsWindow","blurEffectEnabled",checked)
                                 }
                             }
+                        }
+                        Oran7NumSettingGroup {
+                            title: qsTranslate("Oran7Ui", "磨砂描边宽度")
+                            value: Oran7Theme.Oran7MusicLyricsWindow.blurBorderWidth ?? 0
+                            sliderValueFrom: 0
+                            sliderValueTo: 6
+                            stepSize: 1
+                            onCommitted: value => Oran7Theme.saveComponentToken("Oran7MusicLyricsWindow", "blurBorderWidth", Math.round(value))
                         }
                         // --- LyricsWin_Background-BlurEffect-saturation ---
                         Oran7NumSettingGroup{
@@ -431,6 +524,67 @@ Oran7SettingsPanel {
                             valueDecimals: 1
                             onCommitted: (value, thresholdPosition, ratio) =>{
                                 Oran7Theme.saveComponentToken(componentName,tokenName,value)
+                            }
+                        }
+                    }
+                }
+
+                // ~~~~~ CoverWall ~~~~~
+                Oran7SettingItem{
+                    id: coverWallSetting
+                    objectName: "coverWallSettingHeading"
+                    index: 5
+                    text:qsTranslate("Oran7Ui", "封面阵列")
+                    fontBold:true
+                    gradientMaskEnabled: true
+
+                    enableMouseArea: true
+                    property bool expand:false
+                    onRightClicked: expand = !expand
+                    onLeftClicked: expand = !expand
+
+                    enableHoverHandler: true
+                }
+                Oran7ExpandItem{
+                    expand: coverWallSetting.expand
+                    Column{
+                        Oran7ColorSettingGroup {
+                            objectName: "coverWallPlayingAccentColorGroup"
+                            title: qsTranslate("Oran7Ui", "播放强调色")
+                            componentName: "Oran7CoverWall"
+                            colorToken: "playingAccentColor"
+                            checkedColor: Oran7Theme.Oran7CoverWall?.playingAccentColor ?? "#9ed4ff"
+                            onEnterOfTextFiled: text => Oran7Theme.saveComponentToken(componentName, colorToken, text)
+                            onColorReady: color => Oran7Theme.saveComponentToken(componentName, colorToken, String(color))
+                        }
+                        Oran7ColorSettingGroup {
+                            objectName: "coverWallMaskColorGroup"
+                            title: qsTranslate("Oran7Ui", "暗色遮罩颜色")
+                            componentName: "Oran7CoverWall"
+                            colorToken: "maskColor"
+                            checkedColor: Oran7Theme.Oran7CoverWall.maskColor !== undefined
+                                          ? Oran7Theme.Oran7CoverWall.maskColor : "#090c12"
+                            onEnterOfTextFiled: function(text){
+                                Oran7Theme.saveComponentToken(componentName,colorToken,text)
+                            }
+                            onColorReady: function(seletedColor){
+                                Oran7Theme.saveComponentToken(componentName,colorToken,String(seletedColor))
+                            }
+                        }
+                        Oran7NumSettingGroup {
+                            objectName: "coverWallMaskOpacityGroup"
+                            title: qsTranslate("Oran7Ui", "遮罩不透明度")
+                            value: Oran7Theme.Oran7CoverWall.maskOpacity !== undefined
+                                   ? Oran7Theme.Oran7CoverWall.maskOpacity : 1.0
+                            sliderValueFrom: 0
+                            sliderValueTo: 1
+                            stepSize: 0.01
+                            valueDecimals: 2
+                            onMoved: function(value) {
+                                Oran7Theme.saveComponentToken("Oran7CoverWall", "maskOpacity", value)
+                            }
+                            onCommitted: function(value) {
+                                Oran7Theme.saveComponentToken("Oran7CoverWall", "maskOpacity", value)
                             }
                         }
                     }

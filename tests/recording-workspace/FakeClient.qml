@@ -7,6 +7,7 @@ QtObject {
     property int previewStarts: 0
     property int scale: -1
     property bool attachAllowed: false
+    property bool monitorsAreNativeArray: false
     property Item previewHost
     property var captureValues: ({outputIndex: 0, fps: 60, drawMouse: true, debugLog: false})
     property QtObject capture: QtObject {
@@ -29,7 +30,11 @@ QtObject {
     signal screenCaptureApplyFinished(bool ok, string msg)
     signal videoRenderInfoUpdated(var info)
     function screenCapture() { return capture }
-    function screenCaptureMonitors() { return [{outputIndex: 0, width: 1920, height: 1080, primary: true, attached: true}] }
+    function screenCaptureMonitors() {
+        const snapshot = recordingMonitorSnapshot.monitors()
+        monitorsAreNativeArray = Array.isArray(snapshot)
+        return snapshot
+    }
     function screenCaptureSettings() { return captureValues }
     function applyScreenCaptureSettings(index, fps, mouse, debug) { return {ok: true, pending: false, msg: "已保存"} }
     function attachVideoItem(key, host) {

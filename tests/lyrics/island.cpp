@@ -110,7 +110,7 @@ int main(int argc, char** argv)
     file.close();
     Oran7LyricsModel model;
     model.loadFromFile(file.fileName());
-    check(model.count()==4, "regular lyrics view retains original blank rows");
+    check(model.count()==2, "regular lyrics view also excludes timestamped whitespace rows");
     model.setSkipEmptyLines(true);
     check(model.count()==2 && model.textAt(0)=="First verse", "island removes leading and intermediate whitespace rows");
     check(qAbs(model.lineTriggerTime(0)-19.7)<0.0001, "trigger time shares parser's 300ms compensation");
@@ -211,7 +211,7 @@ QtObject {
     engine.rootContext()->setContextProperty("BasicConfig",&basic);
     const auto components=QStringLiteral(APP_ROOT)+"/src/qml/Components/Oran7GlobalComponents/";
     for (const auto& name : {"Oran7LyricsIsland.qml","Oran7LyricsIslandState.qml","Oran7BlurCard.qml","Oran7RoundedImage.qml","Oran7LyricsFloatingWindow.qml",
-                             "Oran7StudioButton.qml","Oran7ValueSlider.qml"}) {
+                             "Oran7StudioButton.qml","Oran7ValueSlider.qml", "Oran7TextureResidency.qml", "Oran7RenderActivity.js"}) {
         QFile input(components+name); check(input.open(QIODevice::ReadOnly),"read production island component");
         auto data=input.readAll(); data.replace("import \"../../Basic\"","");
         if (QByteArray(name)=="Oran7LyricsFloatingWindow.qml") {

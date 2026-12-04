@@ -5,14 +5,16 @@ Window {
     id: root
     width: 1200; height: 720; visible: true
     property int navigationClicks: 0
+    readonly property bool capturePageReady: stack.currentStackName === "ScreenCaptureStack"
     Button {
         id: navigation
         objectName: "fixtureNavigation"
         width: 44; height: 30
         onClicked: root.navigationClicks++
     }
-    ScreenCaptureStack {
+    MainStackView {
+        id: stack
+        initialStackName: "ScreenCaptureStack"
         anchors { left: navigation.right; top: parent.top; right: parent.right; bottom: parent.bottom }
-        pageName: "ScreenCapturePage"
     }
 }

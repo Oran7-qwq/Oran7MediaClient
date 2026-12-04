@@ -302,17 +302,18 @@ QVariant roamSongsHandler(const QVariantMap& args)
         throw std::runtime_error("未获取到'我喜欢的音乐'歌单ID");
 
     // 与 binaryify playmode_intelligence_list 一致：songId/type/playlistId/startMusicId/count
+    constexpr int requestLimit = 20;
     QJsonObject payload;
     if (mode == 3) {
         payload[QLatin1String("songId")] = songId;
         payload[QLatin1String("type")] = QStringLiteral("fromPlayOne");
         payload[QLatin1String("playlistId")] = playlistId;
         payload[QLatin1String("startMusicId")] = songId;
-        payload[QLatin1String("count")] = 20;
+        payload[QLatin1String("count")] = requestLimit;
     } else {
         // 私人 FM 不依赖歌曲种子或喜欢歌单，取向来自同一个 radio/get 接口。
         payload["mode"] = mode == 4 ? "DEFAULT" : mode == 5 ? "FAMILIAR" : "EXPLORE";
-        payload["limit"] = 20;
+        payload["limit"] = requestLimit;
     }
     if (!csrf.isEmpty())
         payload[QLatin1String("csrf_token")] = csrf;

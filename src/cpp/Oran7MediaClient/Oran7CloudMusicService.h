@@ -13,6 +13,7 @@ class Oran7CloudMusicService : public QObject
     Q_PROPERTY(bool likedFetching READ likedFetching NOTIFY likedStatusChanged)
     Q_PROPERTY(bool likedLoaded READ likedLoaded NOTIFY likedStatusChanged)
     Q_PROPERTY(bool likedDirty READ likedDirty NOTIFY likedStatusChanged)
+    Q_PROPERTY(bool likedLoadFailed READ likedLoadFailed NOTIFY likedStatusChanged)
 public:
     struct Oran7Hooks {
         std::function<QVariantMap()> credentials;
@@ -25,6 +26,7 @@ public:
     bool likedFetching() const { return m_fetching; }
     bool likedLoaded() const { return m_loaded; }
     bool likedDirty() const { return m_dirty; }
+    bool likedLoadFailed() const { return m_likedLoadFailed; }
     bool loggedIn() const;
     void syncSession();
     void shutdown();
@@ -49,6 +51,7 @@ private:
     qint64 m_playlistId = 0;
     quint64 m_session = 0, m_roamRevision = 0;
     bool m_fetching = false, m_loaded = false, m_dirty = false, m_closed = false;
+    bool m_likedLoadFailed = false;
     QElapsedTimer m_loadedAt, m_likeAt;
     Oran7TaskHandle m_likedTask, m_roamTask;
 };

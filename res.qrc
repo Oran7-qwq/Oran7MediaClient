@@ -25,6 +25,7 @@
         <file>image/next.png</file>
         <file>image/pause.png</file>
         <file>image/playBtn.png</file>
+        <file>image/oran7_vinyl_record.png</file>
         <file>image/playlist.png</file>
         <file>image/playstate1.png</file>
         <file>image/search.png</file>
@@ -71,5 +72,16 @@
         <file>shaders/octgrams.frag</file>
         <file>shaders/clouds.frag</file>
         <file>image/default_background.jpg</file>
+        <file>image/oran7_music_terminal.png</file>
+        <file>shaders/playlistBlurSlice.frag</file>
+        <file>image/oran7_search_star.png</file>
+        <file>shaders/coverWall.frag</file>
+        <file>shaders/hdrComposite.frag</file>
+        <file>shaders/hdrComposite.vert</file>
+        <file>shaders/musicBarShadow.frag</file>
+        <file>shaders/NOTE.txt</file>
+        <file>shaders/playlistImage.frag</file>
+        <file>shaders/VideoPlayerRenderGLSL.frag</file>
+        <file>shaders/VideoPlayerRenderGLSL.vert</file>
     </qresource>
 </RCC>

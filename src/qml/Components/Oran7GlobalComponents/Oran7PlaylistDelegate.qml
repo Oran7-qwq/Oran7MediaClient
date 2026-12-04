@@ -1,4 +1,4 @@
-import QtQuick 2.15
+import QtQuick
 import QtQuick.Shapes as Shapes
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -14,24 +14,29 @@ Rectangle {
     required property var reorderController
     required property var model
     required property int index
+    property real listPositionY: y
+    readonly property bool decorationReady: decorationLoader.status === Loader.Ready
 
     id: playlistItem
     objectName: "playlistRow"
 
-    height: view.matchesSearch(model.music_name, model.music_artist, model.music_album)
-            ? view.elementRectangleHeight : 0
-    visible: view.matchesSearch(model.music_name, model.music_artist, model.music_album)
-    width: listView.width - 20
+    readonly property bool matchesQuery: view.matchesSearch(model.music_name, model.music_artist, model.music_album)
+    property bool pooled: false
+    height: matchesQuery ? view.elementRectangleHeight : 0
+    visible: matchesQuery
+    width: view.rowWidth
     color: "transparent"
+    radius: view.simplifiedPresentation ? 8 : 0
     readonly property bool highlighted: view.isMultiSelected ? model.isSelected === true : itemIsSelected
-    readonly property bool hovered: itemIsHovered && view.mouseInPlaylist && !view.isMultiSelected
+    readonly property bool hovered: !view.isMultiSelected && itemIsHovered
     // 轮廓和图标共用同一悬停进度；中途移出直接从当前值回退。
     property real hoverProgress: 0
     onHoveredChanged: updateHover()
     function updateHover() {
+        if (pooled) return
         hoverAnimation.stop()
         if (listView.hoverSuspended) hoverProgress = hovered ? 1 : 0
-        else {
+        else if (hoverProgress !== (hovered ? 1 : 0)) {
             hoverAnimation.to = hovered ? 1 : 0
             hoverAnimation.duration = hovered ? 180 : 260
             hoverAnimation.restart()
@@ -47,6 +52,7 @@ Rectangle {
     }
     Connections {
         target: listView
+        enabled: !playlistItem.pooled
         function onHoverSuspendedChanged() {
             playlistItem.updateHover()
             playlistItem.updateHighlight()
@@ -66,12 +72,14 @@ Rectangle {
     readonly property real highlightEdgeWidth: 4
     onHighlightOpenChanged: updateHighlight()
     function updateHighlight() {
+        if (pooled) return
         highlightAnimation.stop()
         if (listView.hoverSuspended) {
             // 滚动不逐行播放进退场；实际命中行和选中行保持完整高亮。
             highlightProgress = highlightOpen ? 1 : 0
             return
         }
+        if (highlightProgress === (highlightOpen ? 1 : 0)) return
         highlightAnimation.to = highlightOpen ? 1 : 0
         // 中途反向只运行剩余路程，避免反复悬停时每次都用完整时长慢慢挪动。
         highlightAnimation.duration = Math.max(1, Math.round((highlightOpen ? 420 : 320)
@@ -94,348 +102,210 @@ Rectangle {
     }
     // 静态底图不再随 hover 每帧更新渐变、路径和离屏纹理。
     readonly property color surfaceColor: highlighted ? view.playlistSurfaceSelected : view.playlistSurface
-    readonly property real actionsWidth: (view.showLoveButton ? 36 : 0) + (view.showIntegrateButton ? 36 : 0)
+    readonly property real actionsWidth: view.rowActionsWidth
     readonly property real durationX: width - 72
-    readonly property real actionsX: durationX - actionsWidth - 12
-    readonly property real utilityPanelX: Math.max(118, actionsX - 24)
+    readonly property real actionsX: view.rowActionsX
+    readonly property real utilityPanelX: view.rowUtilityPanelX
     // 背景明暗细节来自原版对比色，修改文字颜色不会顺带给卡片染色。
     readonly property color backgroundInk: view.playlistBackgroundInk
-    // 仅通过 ColorOverlay 改变图标颜色；明亮色带上加深、暗色带上提亮。
+    // 图标沿用原纹理的透明度染色；明亮色带上加深、暗色带上提亮。
     readonly property bool actionAccentIsLight: view.playlistAccent.r * 0.2126
         + view.playlistAccent.g * 0.7152 + view.playlistAccent.b * 0.0722 > 0.58
     readonly property color actionHoverColor: blendColor(view.playlistAccent,
         actionAccentIsLight ? Qt.rgba(0, 0, 0, 1) : Qt.rgba(1, 1, 1, 1),
         actionAccentIsLight ? 0.68 : 0.88)
     readonly property bool showAlbum: width >= 660
-    readonly property real albumX: Math.max(290, width * 0.53)
-    readonly property real titleEnd: showAlbum ? albumX - 24 : actionsX - 16
-    readonly property real titleGuideEnd: Math.max(130, Math.min(titleEnd - 10, width * 0.48))
+    readonly property real albumX: view.rowAlbumX
+    readonly property real titleEnd: view.rowTitleEnd
+    readonly property real titleGuideEnd: view.rowTitleGuideEnd
     readonly property string rowNumber: (itemIndex + 1 < 10 ? "0" : "") + (itemIndex + 1)
     // 控制器借用真实手柄几何，避免布局调整后命中区域仍停留在旧列坐标。
     readonly property alias dragHandleItem: dragIcon
+    readonly property alias playHandleItem: playIconBtnMouseArea
+    readonly property bool playIconHovered: !pooled && listView.playHoveredIndex === index
+    readonly property bool dragIconHovered: !pooled && listView.dragHoveredIndex === index
 
-    Item {
-        id: staticBackdrop
-        objectName: "playlistStaticBackdrop"
+    // 轻量行先接入模型，复杂装饰由 QML 孵化器分帧创建。
+    function completeDecoration() {
+        if (decorationLoader.status !== Loader.Loading) return
+        decorationLoader.asynchronous = false
+        decorationLoader.asynchronous = true
+    }
+    Loader {
+        id: decorationLoader
+        objectName: "playlistDecorationLoader"
         anchors.fill: parent
-        layer.enabled: true
-        layer.smooth: true
-        // 背景只绘制平面几何，右上角保持完整直角，不为每行建立模糊或阴影纹理。
-        Shapes.Shape {
+        asynchronous: true
+        sourceComponent: view.simplifiedPresentation ? simpleBackground : decoratedBackground
+    }
+    Component {
+        id: simpleBackground
+        Rectangle {
+            objectName: "playlistSimpleBackground"
             anchors.fill: parent
-            Shapes.ShapePath {
-                strokeWidth: 0
-                strokeColor: "transparent"
-                // 同一自定义色在封面侧、正文区和操作区形成柔和层次，避免整块平涂。
-                fillGradient: Shapes.LinearGradient {
-                    x1: 0; y1: 0
-                    x2: playlistItem.width; y2: playlistItem.height
-                    GradientStop {
-                        position: 0
-                        color: Qt.tint(playlistItem.surfaceColor, Qt.alpha(playlistItem.backgroundInk, 0.06))
-                    }
-                    GradientStop {
-                        position: 0.40
-                        color: playlistItem.surfaceColor
-                    }
-                    GradientStop {
-                        position: 0.76
-                        color: Qt.tint(playlistItem.surfaceColor, Qt.alpha(playlistItem.backgroundInk, 0.04))
-                    }
-                    GradientStop {
-                        position: 1
-                        color: Qt.tint(playlistItem.surfaceColor, Qt.alpha(playlistItem.backgroundInk, 0.09))
-                    }
-                }
-                startX: 0; startY: 0
-                PathLine { x: playlistItem.width; y: 0 }
-                PathLine { x: playlistItem.width; y: playlistItem.height }
-                PathLine { x: 0; y: playlistItem.height }
-                PathLine { x: 0; y: 0 }
+            radius: playlistItem.radius
+            antialiasing: true
+            readonly property color tint: Qt.tint(playlistItem.surfaceColor,
+                Qt.alpha(view.playlistAccent, playlistItem.hoverProgress * 0.05))
+            color: Qt.alpha(tint, tint.a * view.playlistBackgroundOpacity)
+            border.width: 1
+            border.color: playlistItem.blendColor(view.playlistDetail, view.playlistAccent,
+                playlistItem.highlighted ? 0.70 : playlistItem.hoverProgress * 0.45)
+            // 保留原版封面、波形和主题强调色，背景只留下克制的高亮与轮廓。
+            Rectangle {
+                objectName: "playlistSimpleAccent"
+                x: 5; y: 8
+                width: 3; height: parent.height - 16
+                radius: 1.5
+                color: view.playlistAccent
+                opacity: playlistItem.highlighted ? 1 : 0.25 + playlistItem.hoverProgress * 0.4
             }
-            // 右下分段轮廓与预览一致；仅作装饰，不改变内容和点击区域。
-            Shapes.ShapePath {
-                fillColor: "transparent"
-                strokeColor: view.playlistDetail
-                strokeWidth: 1
-                startX: playlistItem.width - 170; startY: playlistItem.height - 1
-                PathLine { x: playlistItem.width - 162; y: playlistItem.height - 7 }
-                PathLine { x: playlistItem.width - 16; y: playlistItem.height - 7 }
-                PathLine { x: playlistItem.width - 10; y: playlistItem.height - 1 }
+            Rectangle {
+                x: playlistItem.utilityPanelX
+                y: 6
+                width: Math.max(0, parent.width - x - 6)
+                height: parent.height - 12
+                radius: 4
+                color: view.playlistAccent
+                opacity: playlistItem.highlightProgress * 0.14
             }
-        }
-        Shapes.Shape {
-            // 封面底座与文字区错开，窄行高下也能看清结构。
-            width: 102; height: parent.height
-            Shapes.ShapePath {
-                strokeColor: "transparent"
-                fillColor: Qt.alpha(playlistItem.backgroundInk, 0.10)
-                startX: 0; startY: 0
-                PathLine { x: 102; y: 0 }
-                PathLine { x: 90; y: playlistItem.height }
-                PathLine { x: 0; y: playlistItem.height }
-                PathLine { x: 0; y: 0 }
-            }
-        }
-        Shapes.Shape {
-            anchors.fill: parent
-            // 操作区以反向斜切收边，中央正文区保持干净。
-            Shapes.ShapePath {
-                strokeColor: "transparent"
-                fillColor: Qt.alpha(playlistItem.backgroundInk, 0.065)
-                startX: playlistItem.utilityPanelX + 15; startY: 0
-                PathLine { x: playlistItem.width; y: 0 }
-                PathLine { x: playlistItem.width; y: playlistItem.height }
-                PathLine { x: playlistItem.utilityPanelX - 3; y: playlistItem.height }
-                PathLine { x: playlistItem.utilityPanelX + 15; y: 0 }
-            }
-            // 两条窄斜片形成结构过渡，避免大面积实心色块。
-            Shapes.ShapePath {
-                strokeColor: "transparent"
-                fillColor: Qt.alpha(playlistItem.backgroundInk, 0.045)
-                startX: playlistItem.utilityPanelX - 9; startY: 0
-                PathLine { x: playlistItem.utilityPanelX - 3; y: 0 }
-                PathLine { x: playlistItem.utilityPanelX - 21; y: playlistItem.height }
-                PathLine { x: playlistItem.utilityPanelX - 27; y: playlistItem.height }
-                PathLine { x: playlistItem.utilityPanelX - 9; y: 0 }
-            }
-        }
-        Shapes.Shape {
-            anchors.fill: parent
-            // 断续轮廓与台阶线只沿上下边缘走线，正文不铺网格。
-            Shapes.ShapePath {
-                fillColor: "transparent"
-                strokeColor: Qt.alpha(playlistItem.backgroundInk, 0.20)
-                strokeWidth: 1
-                startX: 110; startY: 2
-                PathLine { x: 130; y: 2 }
-                PathLine { x: 135; y: 5 }
-                PathLine { x: playlistItem.titleGuideEnd - 18; y: 5 }
-            }
-            Shapes.ShapePath {
-                fillColor: "transparent"
-                strokeColor: Qt.alpha(playlistItem.backgroundInk, 0.14)
-                strokeWidth: 1
-                startX: 109; startY: playlistItem.height - 2
-                PathLine { x: playlistItem.titleGuideEnd - 27; y: playlistItem.height - 2 }
-                PathLine { x: playlistItem.titleGuideEnd - 21; y: playlistItem.height - 6 }
-                PathLine { x: playlistItem.titleGuideEnd; y: playlistItem.height - 6 }
-            }
-            // 操作区顶部的折角色片，延续终末地式的分层工业面板。
-            Shapes.ShapePath {
-                strokeColor: "transparent"
-                fillColor: Qt.alpha(view.playlistAccent, 0.15)
-                startX: playlistItem.utilityPanelX + 17; startY: 1
-                PathLine { x: playlistItem.utilityPanelX + 42; y: 1 }
-                PathLine { x: playlistItem.utilityPanelX + 29; y: 12 }
-                PathLine { x: playlistItem.utilityPanelX + 13; y: 12 }
-                PathLine { x: playlistItem.utilityPanelX + 17; y: 1 }
-            }
-            // 右侧淡色折面留在时长后方，强化轮廓而不增加信息密度。
-            Shapes.ShapePath {
-                strokeColor: "transparent"
-                fillColor: Qt.alpha(playlistItem.backgroundInk, 0.04)
-                startX: playlistItem.width - 78; startY: 1
-                PathLine { x: playlistItem.width - 60; y: 1 }
-                PathLine { x: playlistItem.width - 36; y: playlistItem.height - 9 }
-                PathLine { x: playlistItem.width - 54; y: playlistItem.height - 9 }
-                PathLine { x: playlistItem.width - 78; y: 1 }
-            }
-        }
-        Row {
-            // 索引底边的装饰码条，不代表音质、音量或播放进度。
-            x: 10; y: parent.height - 9
-            height: 5; spacing: 3
-            Repeater {
-                model: 5
-                Rectangle {
-                    required property int index
-                    width: index === 1 ? 3 : 1
-                    height: index % 2 === 0 ? 5 : 3
-                    anchors.bottom: parent.bottom
-                    color: Qt.alpha(playlistItem.backgroundInk, 0.26)
-                }
-            }
-        }
-        Item {
-            // 小块点阵置于操作区上边缘，避开按钮、时长和歌曲文字。
-            x: playlistItem.width - 104; y: 4
-            width: 19; height: 7
-            visible: playlistItem.width >= 500
-            Repeater {
-                model: 12
-                Rectangle {
-                    required property int index
-                    x: (index % 4) * 5; y: Math.floor(index / 4) * 3
-                    width: 1; height: 1
-                    color: Qt.alpha(playlistItem.backgroundInk, 0.32)
-                }
-            }
-        }
-        Row {
-            // 刻线只放在操作区底边，不进入歌名、作者和按钮的阅读区域。
-            x: playlistItem.utilityPanelX + 22
-            y: parent.height - 6
-            height: 3
-            spacing: 4
-            Repeater {
-                model: 8
-                Rectangle {
-                    required property int index
-                    width: index % 4 === 0 ? 6 : 2
-                    height: index % 4 === 0 ? 3 : 1
-                    anchors.bottom: parent.bottom
-                    color: Qt.alpha(view.playlistAccent, 0.65)
-                }
-            }
-        }
-        // 新增强调色层沿边缘铺开，原有灰阶分区和装饰全部保留。
-        Shapes.Shape {
-            anchors.fill: parent
-            // 折角旁补充一组实心短斜片，避开下方的操作按钮。
-            Shapes.ShapePath {
-                strokeColor: "transparent"
-                fillColor: Qt.alpha(view.playlistAccent, 0.48)
-                startX: playlistItem.utilityPanelX + 51; startY: 3
-                PathLine { x: playlistItem.utilityPanelX + 55; y: 3 }
-                PathLine { x: playlistItem.utilityPanelX + 51; y: 8 }
-                PathLine { x: playlistItem.utilityPanelX + 47; y: 8 }
-                PathLine { x: playlistItem.utilityPanelX + 51; y: 3 }
-            }
-            Shapes.ShapePath {
-                strokeColor: "transparent"
-                fillColor: Qt.alpha(view.playlistAccent, 0.30)
-                startX: playlistItem.utilityPanelX + 59; startY: 3
-                PathLine { x: playlistItem.utilityPanelX + 63; y: 3 }
-                PathLine { x: playlistItem.utilityPanelX + 59; y: 8 }
-                PathLine { x: playlistItem.utilityPanelX + 55; y: 8 }
-                PathLine { x: playlistItem.utilityPanelX + 59; y: 3 }
-            }
-        }
-        Row {
-            x: 10; y: 3; spacing: 4
-            Rectangle { width: 12; height: 2; color: Qt.alpha(view.playlistAccent, 0.65) }
-            Rectangle { width: 4; height: 2; color: Qt.alpha(view.playlistAccent, 0.35) }
-        }
-        Rectangle {
-            x: 112; y: parent.height - 4
-            width: Math.max(0, playlistItem.titleGuideEnd - 148); height: 1
-            color: Qt.alpha(view.playlistAccent, 0.38)
-        }
-        Rectangle {
-            x: playlistItem.titleGuideEnd - 30; y: parent.height - 4
-            width: 6; height: 1
-            color: Qt.alpha(view.playlistAccent, 0.60)
-        }
-        Rectangle {
-            x: playlistItem.titleGuideEnd - 12; y: parent.height - 9
-            width: 3; height: 3; rotation: 45
-            color: Qt.alpha(view.playlistAccent, 0.50)
-        }
-        Rectangle {
-            x: parent.width - 5; y: 16
-            width: 2; height: Math.max(0, parent.height - 34)
-            color: Qt.alpha(view.playlistAccent, 0.35)
-        }
-        Rectangle {
-            x: parent.width - 13; y: parent.height - 5
-            width: 8; height: 2
-            color: Qt.alpha(view.playlistAccent, 0.55)
         }
     }
-    Item {
-        id: highlightViewport
-        objectName: "playlistHighlightViewport"
-        x: playlistItem.utilityPanelX - 27
-        width: Math.max(0, playlistItem.width - x)
-        height: parent.height
-        clip: true
-        visible: playlistItem.highlightProgress > 0
-        // 下层使用浅强调色，上层使用浓强调色；颜色各自成面，保持清晰的遮挡关系。
-        // 两层只平移缓存纹理；文字、操作按钮与整行静态底图保持固定。
+    Component {
+        id: decoratedBackground
         Item {
-            objectName: "playlistHighlightBase"
-            width: parent.width; height: parent.height
-            x: (width + 2) * (1 - playlistItem.highlightBaseProgress)
-            layer.enabled: true
-            layer.smooth: true
+            anchors.fill: parent
+            Item {
+                id: backgroundLayers
+                objectName: "playlistBackgroundLayers"
+                anchors.fill: parent
+                opacity: view.playlistBackgroundOpacity
+                layer.enabled: opacity > 0 && opacity < 1 && rowBlur.visible && rowBlur.active
+                layer.textureSize: view.backgroundLayerSize(height)
+            }
+
+            Loader {
+                id: rowBlur
+                objectName: "playlistRowBlur"
+                parent: backgroundLayers
+                z: -1
+                anchors.fill: parent
+                active: view.playlistBlurTexture !== null && playlistItem.matchesQuery
+                visible: active && !playlistItem.pooled
+                    && playlistItem.listPositionY + playlistItem.height > listView.contentY
+                    && playlistItem.listPositionY < listView.contentY + listView.viewportHeight
+                sourceComponent: Oran7PlaylistBlurSlice {
+                    source: view.playlistBlurTexture
+                    sourcePosition: Qt.point(view.playlistBlurOrigin.x + listView.x + playlistItem.x - listView.contentX,
+                                             view.playlistBlurOrigin.y + listView.y + playlistItem.listPositionY - listView.contentY)
+                }
+            }
+
+            Oran7PlaylistBlurSlice {
+                id: staticBackdrop
+                objectName: "playlistStaticBackdrop"
+                parent: backgroundLayers
+                anchors.fill: parent
+                opacity: rowBlur.item ? view.playlistBlurTintOpacity : 1
+                source: playlistItem.highlighted ? view.selectedRowBackdrop : view.normalRowBackdrop
+            }
+            Item {
+                id: highlightViewport
+                objectName: "playlistHighlightViewport"
+                // 选中与悬停反馈在背景合成之后绘制，磨砂开关和背景透明度都不会盖住它。
+                x: playlistItem.utilityPanelX - 27
+                width: Math.max(0, playlistItem.width - x)
+                height: parent.height
+                clip: true
+                visible: playlistItem.highlightProgress > 0
+                // 下层使用浅强调色，上层使用浓强调色；颜色各自成面，保持清晰的遮挡关系。
+                // 两层只平移缓存纹理；文字、操作按钮与整行静态底图保持固定。
+                Item {
+                    objectName: "playlistHighlightBase"
+                    width: parent.width; height: parent.height
+                    x: (width + 2) * (1 - playlistItem.highlightBaseProgress)
+                    layer.enabled: true
+                    layer.smooth: true
+                    Shapes.Shape {
+                        anchors.fill: parent
+                        // CurveRenderer 对斜边进行解析抗锯齿，缓存纹理平移使用线性采样。
+                        preferredRendererType: Shapes.Shape.CurveRenderer
+                        Shapes.ShapePath {
+                            strokeColor: "transparent"
+                            fillColor: Qt.tint(Qt.rgba(playlistItem.surfaceColor.r, playlistItem.surfaceColor.g,
+                                playlistItem.surfaceColor.b, 1), Qt.alpha(view.playlistAccent,
+                                view.playlistColorMode === "Light" ? (playlistItem.highlighted ? 0.50 : 0.30)
+                                                                  : (playlistItem.highlighted ? 0.36 : 0.22)))
+                            startX: 30; startY: 0
+                            PathLine { x: highlightViewport.width; y: 0 }
+                            PathLine { x: highlightViewport.width; y: highlightViewport.height }
+                            PathLine { x: 12; y: highlightViewport.height }
+                            PathLine { x: 30; y: 0 }
+                        }
+                    }
+                }
+                Item {
+                    objectName: "playlistHighlightAccent"
+                    width: parent.width; height: parent.height
+                    x: (width + 2) * (1 - playlistItem.highlightAccentProgress) + playlistItem.highlightEdgeWidth
+                    layer.enabled: true
+                    layer.smooth: true
+                    Shapes.Shape {
+                        anchors.fill: parent
+                        preferredRendererType: Shapes.Shape.CurveRenderer
+                        Shapes.ShapePath {
+                            strokeColor: "transparent"
+                            // 上层保留完整强调色，下层的浅色只在错位拖尾与稳定窄边处露出。
+                            fillColor: view.playlistAccent
+                            startX: 30; startY: 0
+                            PathLine { x: highlightViewport.width - playlistItem.highlightEdgeWidth; y: 0 }
+                            PathLine { x: highlightViewport.width - playlistItem.highlightEdgeWidth; y: highlightViewport.height }
+                            PathLine { x: 12; y: highlightViewport.height }
+                            PathLine { x: 30; y: 0 }
+                        }
+                    }
+                }
+            }
             Shapes.Shape {
                 anchors.fill: parent
-                // CurveRenderer 对斜边进行解析抗锯齿，缓存纹理平移使用线性采样。
-                preferredRendererType: Shapes.Shape.CurveRenderer
+                opacity: playlistItem.hoverProgress * 0.32
+                visible: opacity > 0.001
                 Shapes.ShapePath {
-                    strokeColor: "transparent"
-                    fillColor: Qt.tint(Qt.rgba(playlistItem.surfaceColor.r, playlistItem.surfaceColor.g,
-                        playlistItem.surfaceColor.b, 1), Qt.alpha(view.playlistAccent,
-                        view.playlistColorMode === "Light" ? (playlistItem.highlighted ? 0.50 : 0.30)
-                                                          : (playlistItem.highlighted ? 0.36 : 0.22)))
-                    startX: 30; startY: 0
-                    PathLine { x: highlightViewport.width; y: 0 }
-                    PathLine { x: highlightViewport.width; y: highlightViewport.height }
-                    PathLine { x: 12; y: highlightViewport.height }
-                    PathLine { x: 30; y: 0 }
+                    fillColor: Qt.alpha(view.playlistAccent, 0.08)
+                    strokeColor: view.playlistAccent
+                    strokeWidth: 1
+                    startX: 1; startY: 1
+                    PathLine { x: playlistItem.width - 1; y: 1 }
+                    PathLine { x: playlistItem.width - 1; y: playlistItem.height - 1 }
+                    PathLine { x: 1; y: playlistItem.height - 1 }
+                    PathLine { x: 1; y: 1 }
                 }
             }
-        }
-        Item {
-            objectName: "playlistHighlightAccent"
-            width: parent.width; height: parent.height
-            x: (width + 2) * (1 - playlistItem.highlightAccentProgress) + playlistItem.highlightEdgeWidth
-            layer.enabled: true
-            layer.smooth: true
-            Shapes.Shape {
-                anchors.fill: parent
-                preferredRendererType: Shapes.Shape.CurveRenderer
-                Shapes.ShapePath {
-                    strokeColor: "transparent"
-                    // 上层保留完整强调色，下层的浅色只在错位拖尾与稳定窄边处露出。
-                    fillColor: view.playlistAccent
-                    startX: 30; startY: 0
-                    PathLine { x: highlightViewport.width - playlistItem.highlightEdgeWidth; y: 0 }
-                    PathLine { x: highlightViewport.width - playlistItem.highlightEdgeWidth; y: highlightViewport.height }
-                    PathLine { x: 12; y: highlightViewport.height }
-                    PathLine { x: 30; y: 0 }
-                }
+            Rectangle {
+                width: playlistItem.itemIsPlaying || playlistItem.highlighted ? 3 : 1
+                height: parent.height - 12; y: 6
+                color: playlistItem.itemIsPlaying || playlistItem.highlighted ? view.playlistAccent
+                    : playlistItem.blendColor(view.playlistDetail, view.playlistAccent, playlistItem.hoverProgress * 0.70)
             }
+            Rectangle {
+                x: 50; y: parent.height - 4
+                width: playlistItem.itemIsPlaying ? 48 : 18; height: 2
+                color: playlistItem.itemIsPlaying ? view.playlistAccent : Qt.alpha(view.playlistAccent, 0.60)
+            }
+            Rectangle {
+                x: 74; y: parent.height - 4; width: 3; height: 2
+                color: Qt.alpha(view.playlistAccent, 0.60)
+                visible: !playlistItem.itemIsPlaying
+            }
+            Text {
+                anchors.right: parent.right; anchors.rightMargin: 7
+                anchors.bottom: parent.bottom; anchors.bottomMargin: -3
+                text: playlistItem.rowNumber
+                font.pixelSize: parent.height - 9; font.bold: true
+                color: playlistItem.backgroundInk; opacity: 0.065 + playlistItem.hoverProgress * 0.025
+            }
+
         }
-    }
-    Shapes.Shape {
-        anchors.fill: parent
-        opacity: playlistItem.hoverProgress * 0.32
-        visible: opacity > 0.001
-        Shapes.ShapePath {
-            fillColor: Qt.alpha(view.playlistAccent, 0.08)
-            strokeColor: view.playlistAccent
-            strokeWidth: 1
-            startX: 1; startY: 1
-            PathLine { x: playlistItem.width - 1; y: 1 }
-            PathLine { x: playlistItem.width - 1; y: playlistItem.height - 1 }
-            PathLine { x: 1; y: playlistItem.height - 1 }
-            PathLine { x: 1; y: 1 }
-        }
-    }
-    Rectangle {
-        width: playlistItem.itemIsPlaying || playlistItem.highlighted ? 3 : 1
-        height: parent.height - 12; y: 6
-        color: playlistItem.itemIsPlaying || playlistItem.highlighted ? view.playlistAccent
-            : playlistItem.blendColor(view.playlistDetail, view.playlistAccent, playlistItem.hoverProgress * 0.70)
-    }
-    Rectangle {
-        x: 50; y: parent.height - 4
-        width: playlistItem.itemIsPlaying ? 48 : 18; height: 2
-        color: playlistItem.itemIsPlaying ? view.playlistAccent : Qt.alpha(view.playlistAccent, 0.60)
-    }
-    Rectangle {
-        x: 74; y: parent.height - 4; width: 3; height: 2
-        color: Qt.alpha(view.playlistAccent, 0.60)
-        visible: !playlistItem.itemIsPlaying
-    }
-    Text {
-        anchors.right: parent.right; anchors.rightMargin: 7
-        anchors.bottom: parent.bottom; anchors.bottomMargin: -3
-        text: playlistItem.rowNumber
-        font.pixelSize: parent.height - 9; font.bold: true
-        color: playlistItem.backgroundInk; opacity: 0.065 + playlistItem.hoverProgress * 0.025
     }
 
     property int itemIndex: model.index
@@ -461,12 +331,12 @@ Rectangle {
     property bool animationEnabled: true
     property bool isAnimating: false
     property bool entryAnimationReady: false
+    required property bool entryRevealed
+    readonly property bool entryRequestReady: entryAnimationReady && entryRevealed && !pooled && needsAnimateIn
     // 模型字段表示待处理请求，不能直接把整行绑定为透明。
-    // 第一个委托通常先于页面激活动画建立，后到的请求也必须处理。
+    // 委托建立后仍可能收到新增内容的淡入请求。
     opacity: 1
-    onNeedsAnimateInChanged: {
-        if (entryAnimationReady && needsAnimateIn) Qt.callLater(processEntryRequest)
-    }
+    onEntryRequestReadyChanged: if (entryRequestReady) Qt.callLater(processEntryRequest)
     onAnimationEnabledChanged: {
         if (entryAnimationReady && !animationEnabled) {
             fadeInAnimation.stop()
@@ -476,18 +346,32 @@ Rectangle {
     Component.onCompleted: {
         playlistItem.entryAnimationReady = true;
         playlistItem.updateHighlight();
-        if (playlistItem.needsAnimateIn)
-            Qt.callLater(playlistItem.processEntryRequest);
+    }
+    ListView.onPooled: enterPool()
+    function enterPool() {
+        pooled = true;
+        if (decorationLoader.status === Loader.Loading) decorationLoader.active = false;
+        hoverAnimation.stop();
+        highlightAnimation.stop();
+        fadeInAnimation.stop();
+        finishAnimateIn();
+    }
+    ListView.onReused: leavePool()
+    function leavePool() {
+        // 模型角色已更新，按新曲目恢复高亮；入场仍由新行的请求控制。
+        hoverProgress = hovered ? 1 : 0;
+        highlightProgress = highlightOpen ? 1 : 0;
+        pooled = false;
+        decorationLoader.active = true;
     }
     function processEntryRequest() {
         // 离开模型角色求值栈后再消费请求，避免 dataChanged 同步重入该绑定。
-        if (playlistItem.entryAnimationReady && playlistItem.needsAnimateIn)
-            playlistItem.animateIn();
+        if (entryRequestReady) animateIn();
     }
     function animateIn() {
-        if (!playlistItem.entryAnimationReady) return;
+        if (!playlistItem.entryAnimationReady || !playlistItem.entryRevealed || playlistItem.pooled) return;
         // 开始处理时就消费标记，不在动画结束后按可能已变化的行号回写模型。
-        // 委托属性保持只读绑定，后续页面激活／追加请求仍能正常通知它。
+        // 委托属性保持只读绑定，后续追加请求仍能正常通知它。
         if (playlistItem.needsAnimateIn && view.listModel && index >= 0 && index < view.listModel.count)
             view.listModel.setAnimationPending(index, false);
         if (!playlistItem.animationEnabled) {
@@ -495,6 +379,7 @@ Rectangle {
             finishAnimateIn();
         } else if (!playlistItem.isAnimating) {
             playlistItem.isAnimating = true;
+            playlistItem.opacity = 0;
             fadeInAnimation.start();
         }
     }
@@ -506,25 +391,12 @@ Rectangle {
         id: fadeInAnimation
         target: playlistItem
         property: "opacity"
-        from: 0
+        from: 0.2
         to: 1
-        duration: 300
+        duration: 500
         easing.type: Easing.OutCubic
         onStopped: playlistItem.finishAnimateIn()
     }
-    //-----------------------------  Connections -----------------------------//
-    Connections {
-        target: view
-        function onAsk_dir_of_item_index(file_path) {
-            // 网络歌 filepath 是临时地址、云端歌未解析音源时 filepath 为空，
-            // 空 file_path 不能用 filepath 匹配（会误匹配所有空路径项），只按 songId 定位当前播放行
-            if ((file_path && file_path.length > 0 && playlistItem.itemFilepath === file_path)
-                || (Client.currentSongId() > 0 && playlistItem.itemSongId === Client.currentSongId())) {
-                view.reponse_dir_of_item_index(playlistItem.itemIndex);
-            }
-        }
-    }
-
     //----------------------------------  Ui  ----------------------------------//
 
     // --- 多选复选框 ---
@@ -545,10 +417,11 @@ Rectangle {
             view.listModel.setSelected(model.index, !(model.isSelected === true));
         }
         HoverHandler{
+            id: selectHoverHandler
             enabled: view.isMultiSelected
             acceptedDevices: PointerDevice.Mouse
             onHoveredChanged: {
-                reorderController.cursorShape=  hovered ? Qt.PointingHandCursor : Qt.ArrowCursor
+                reorderController.setButtonCursor(selectHoverHandler)
             }
         }
     }
@@ -556,6 +429,8 @@ Rectangle {
     // 序号/播放图标
     Rectangle {
         id: indexRect
+        // 播放按钮优先接收点击，整行的双击区域仍覆盖其余部分。
+        z: 1
         width: listView.indexWidth
         height: width
         anchors.left: parent.left
@@ -577,25 +452,20 @@ Rectangle {
             color:view.playlistText
         }
 
-        Image {
+        Oran7PlaylistImage {
             id: playIcon
+            tinted: true
+            tint: playlistItem.playIconHovered
+                ? Qt.lighter(view.playlistAccent, 1.15) : view.playlistAccent
+            Behavior on tint { enabled: !listView.hoverSuspended; ColorAnimation { duration: 140; easing.type: Easing.OutCubic } }
             opacity: playlistItem.hoverProgress
             visible: !view.isMultiSelected && opacity > 0.001
             source: playlistItem.itemIsPlaying ? "qrc:/image/ClearPause.png" : "qrc:/image/ClearPlay.png"
             scale: 0.7
             anchors.fill: parent
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.left: parent.left
             anchors.leftMargin: 5
             z: playlistItem.z + 1
 
-            layer.enabled: true
-            layer.effect: ColorOverlay {
-                source: playIcon
-                color: !listView.hoverSuspended && playIconHoverHandler.hovered ? view.playlistText :
-                                                      view.playlistSecondaryText
-                Behavior on color { enabled: !listView.hoverSuspended; ColorAnimation { duration: 140; easing.type: Easing.OutCubic } }
-            }
         }
         Oran7WaveBarChart {
             id: waveBarChart
@@ -606,25 +476,31 @@ Rectangle {
             opacity: 1 - playlistItem.hoverProgress
             visible: !view.isMultiSelected && playlistItem.itemIsSelected && opacity > 0.001
 
-            animationEnabled: playlistItem.itemIsPlaying
+            animationEnabled: !playlistItem.pooled && playlistItem.itemIsPlaying
             waveColor: view.playlistAccent
         }
-
+        // 点击区域保持独立于图标显隐：行未 hover 时图标透明，但仍应能点序号区域播放。
         MouseArea {
-            id:playIconBtnMouseArea
+            id: playIconBtnMouseArea
+            objectName: "playlistPlayButtonArea"
             anchors.fill: parent
             enabled: !view.isMultiSelected
+            property string pressedTrackId: ""
+            onPressed: pressedTrackId = model.trackId
             onClicked: {
-                view.itemClicked(model.index);
-                //console.log("clicked")
+                if (pressedTrackId === model.trackId)
+                    view.playTrackById(pressedTrackId, false);
             }
-        }
-        HoverHandler{
-            id:playIconHoverHandler
-            enabled: !view.isMultiSelected && !listView.hoverSuspended
-            acceptedDevices: PointerDevice.Mouse
-            onHoveredChanged: {
-                reorderController.cursorShape=  hovered ? Qt.PointingHandCursor : Qt.ArrowCursor
+            HoverHandler {
+                id: playCursorHover
+                objectName: "playlistPlayCursorHover"
+                acceptedDevices: PointerDevice.Mouse
+                blocking: false
+                enabled: playIconBtnMouseArea.enabled && !playlistItem.pooled
+                onHoveredChanged: {
+                    listView.queueHandleHover(playlistItem, true, hovered)
+                    reorderController.setButtonCursor(playCursorHover)
+                }
             }
         }
     }
@@ -650,7 +526,7 @@ Rectangle {
         cached: true
     }
     // 专辑封面
-    Oran7RoundedImage{
+    Oran7PlaylistImage {
         id:coverImage
         objectName: "playlistCover"
         width: Math.min(40, playlistItem.height - 16)
@@ -659,6 +535,7 @@ Rectangle {
         anchors.leftMargin: 50
         anchors.verticalCenter: parent.verticalCenter
         radius: 7
+        crop: true
         source:playlistItem.itemIcon
     }
 
@@ -742,29 +619,41 @@ Rectangle {
         font.weight: Font.DemiBold
         visible: !view.isMultiSelected && view.showDuration
     }
-
-    // 拖拽图标（仅显示，不处理事件）
-    Image {
+    // 拖拽图标与排序控制器共用手柄命中范围。
+    Oran7PlaylistImage {
         id: dragIcon
         anchors.left: parent.left
         anchors.leftMargin: playlistItem.durationX
         anchors.verticalCenter: parent.verticalCenter
         sourceSize.width: 40
         sourceSize.height: 40
+        width: 40
+        height: 40
         source: "qrc:/image/drag.png"
         visible: view.isMultiSelected && view.allowDragReorder
 
-        property bool item_isDraging: view.dragActive && view.dragSourceIndex === playlistItem.itemIndex
+        readonly property bool dragging: view.dragActive && view.dragSourceIndex === playlistItem.itemIndex
 
-        layer.enabled: true
-        layer.effect: ColorOverlay {
-            source: dragIcon
-            color: dragIcon.item_isDraging ? view.playlistText :
-                                             view.playlistText
+        tinted: true
+        tint: dragIcon.dragging || playlistItem.dragIconHovered ? view.playlistAccent : view.playlistText
+        Behavior on tint { enabled: !listView.hoverSuspended; ColorAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        HoverHandler {
+            id: dragCursorHover
+            objectName: "playlistDragCursorHover"
+            acceptedDevices: PointerDevice.Mouse
+            blocking: false
+            margin: 6
+            enabled: dragIcon.visible && !view.searchActive && !playlistItem.pooled
+            onHoveredChanged: {
+                // 拖拽手柄不是点击按钮，悬停保持箭头；按下后才切换抓手。
+                listView.queueHandleHover(playlistItem, false, hovered)
+                reorderController.setButtonCursor(dragCursorHover, Qt.ArrowCursor)
+            }
         }
     }
     MouseArea {
         id: mouseArea
+        objectName: "playlistRowMouseArea"
         anchors.fill: parent
         hoverEnabled: false
         enabled: !view.isMultiSelected
@@ -789,7 +678,7 @@ Rectangle {
 
         onDoubleClicked: {
             if (!view.isMultiSelected) {
-                view.itemDoubleClicked(model.index);
+                view.playTrackById(model.trackId, true);
             }
         }
 
@@ -801,7 +690,7 @@ Rectangle {
     }
 
     // 整合按钮（"我整合的音乐"合集；未整合/已整合两态图标，点击交给页面处理）
-    Image {
+    Oran7PlaylistImage {
         id: integrateImage
         anchors.left: parent.left
         anchors.leftMargin: playlistItem.actionsX
@@ -811,30 +700,22 @@ Rectangle {
 source: playlistItem.itemIsIntegrated ? "qrc:/image/ep_collection-tag.-no-middle-transparent.png" :
                 "qrc:/image/ep_collection-tag.png"
         visible: view.showIntegrateButton
-        smooth: true        // 平滑缩放
-        mipmap: true        // mipmap 预过滤：大图小尺寸显示不再锯齿
-        antialiasing: true  // 缩放时边缘抗锯齿
 
-        property bool isPressed: false
-        scale: isPressed ? 0.95 : 1.0
+        scale: integrateMouseArea.pressed ? 0.95 : 1.0
 
-        layer.enabled: true
-        layer.effect: ColorOverlay {
-            source: integrateImage
-            // 悬停仅变色，使用与强调色背景有明暗对比的图标色。
-            color: !listView.hoverSuspended && integrateHoverHandler.hovered ? playlistItem.actionHoverColor :
-                                                  view.playlistText
-            Behavior on color { enabled: !listView.hoverSuspended; ColorAnimation { duration: 160; easing.type: Easing.OutCubic } }
-        }
+        tinted: true
+        // 悬停仅变色，使用与强调色背景有明暗对比的图标色。
+        tint: !listView.hoverSuspended && integrateHoverHandler.hovered ? playlistItem.actionHoverColor : view.playlistText
+        Behavior on tint { enabled: !listView.hoverSuspended; ColorAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
         MouseArea {
+            id: integrateMouseArea
+            objectName: "playlistIntegrateButtonArea"
             anchors.fill: parent
-            hoverEnabled: true
+            hoverEnabled: false
             onClicked: {
                 view.itemIntegrated(playlistItem.itemIndex)
             }
-            onPressed: parent.isPressed = true
-            onReleased: parent.isPressed = false
         }
         // hover 高亮处理
         HoverHandler {
@@ -842,13 +723,13 @@ source: playlistItem.itemIsIntegrated ? "qrc:/image/ep_collection-tag.-no-middle
             enabled: !view.isMultiSelected && !listView.hoverSuspended
             acceptedDevices: PointerDevice.Mouse
             onHoveredChanged: {
-                reorderController.cursorShape = hovered ? Qt.PointingHandCursor : Qt.ArrowCursor
+                reorderController.setButtonCursor(integrateHoverHandler)
             }
         }
     }
 
     // 喜欢（收藏）按钮
-    Image {
+    Oran7PlaylistImage {
         id: loveImage
         anchors.left: parent.left
         anchors.leftMargin: playlistItem.actionsX + (view.showIntegrateButton ? 36 : 0)
@@ -857,30 +738,21 @@ source: playlistItem.itemIsIntegrated ? "qrc:/image/ep_collection-tag.-no-middle
         height: 26
         source: playlistItem.itemIsLoved ? "qrc:/image/love_NoMiddleTransparent.png" : "qrc:/image/love.png"
         visible: view.showLoveButton
-        smooth: true        // 平滑缩放
-        mipmap: true        // mipmap 预过滤：大图小尺寸显示不再锯齿
-        antialiasing: true  // 缩放时边缘抗锯齿
 
-        property bool isPressed: false
-        scale: isPressed ? 0.95 : 1.0
+        scale: loveMouseArea.pressed ? 0.95 : 1.0
 
-        layer.enabled: true
-        layer.effect: ColorOverlay {
-            source: loveImage
-            // 悬停仅变色，使用与强调色背景有明暗对比的图标色。
-            color: !listView.hoverSuspended && loveHoverHandler.hovered ? playlistItem.actionHoverColor :
-                                              view.playlistText
-            Behavior on color { enabled: !listView.hoverSuspended; ColorAnimation { duration: 160; easing.type: Easing.OutCubic } }
-        }
+        tinted: true
+        tint: !listView.hoverSuspended && loveHoverHandler.hovered ? playlistItem.actionHoverColor : view.playlistText
+        Behavior on tint { enabled: !listView.hoverSuspended; ColorAnimation { duration: 160; easing.type: Easing.OutCubic } }
 
         MouseArea {
+            id: loveMouseArea
+            objectName: "playlistLikeButtonArea"
             anchors.fill: parent
-            hoverEnabled: true
+            hoverEnabled: false
             onClicked: {
                 view.itemLoved(playlistItem.itemIndex)
             }
-            onPressed: parent.isPressed = true
-            onReleased: parent.isPressed = false
         }
         // hover 高亮处理
         HoverHandler {
@@ -888,7 +760,7 @@ source: playlistItem.itemIsIntegrated ? "qrc:/image/ep_collection-tag.-no-middle
             enabled: !view.isMultiSelected && !listView.hoverSuspended
             acceptedDevices: PointerDevice.Mouse
             onHoveredChanged: {
-                reorderController.cursorShape = hovered ? Qt.PointingHandCursor : Qt.ArrowCursor
+                reorderController.setButtonCursor(loveHoverHandler)
             }
         }
     }

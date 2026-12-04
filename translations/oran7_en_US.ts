@@ -4,7 +4,7 @@
 <context>
     <name>Oran7Ui</name>
     <message>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+699"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+858"/>
         <source>打开面板</source>
         <translation>Open panel</translation>
     </message>
@@ -53,11 +53,12 @@
     </message>
     <message>
         <location line="+42"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingPreview.qml" line="+884"/>
         <source>删除</source>
         <translation>Delete</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecommendationButton.qml" line="+12"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecommendationButton.qml" line="+13"/>
         <source>关闭推荐</source>
         <translation>Turn off recommendations</translation>
     </message>
@@ -107,31 +108,41 @@
         <translation>Explore more music; some songs may be familiar</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <location line="+42"/>
+        <location line="+7"/>
+        <location line="+56"/>
         <source>网易云推荐</source>
         <translation>NetEase recommendations</translation>
     </message>
     <message>
         <location line="+38"/>
-        <location filename="../src/qml/RightPage/MainStackView/SearchMusicStack.qml" line="+396"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecommendationDrawer.qml" line="+181"/>
         <source>正在加载推荐…</source>
         <translation>Loading recommendations…</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>点击模式开始推荐，可在推荐队列中选歌</source>
-        <translation>Choose a mode, then select songs in the recommendation queue</translation>
+        <source>点击模式开始推荐，可在推荐列表中选歌</source>
+        <translation>Choose a mode, then select songs in the recommendation list</translation>
     </message>
     <message>
-        <location filename="../src/qml/RightPage/MainStackView/SearchMusicStack.qml" line="-7"/>
-        <source>推荐队列</source>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecommendationDrawer.qml" line="-13"/>
+        <source>推荐列表</source>
         <translation>Recommendations</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+15"/>
         <source>从底部网易云推荐菜单开始播放</source>
         <translation>Start from the NetEase recommendations menu below</translation>
+    </message>
+    <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicPlayControls.qml" line="+638"/>
+        <source>打开推荐列表</source>
+        <translation>Open recommendation list</translation>
+    </message>
+    <message>
+        <location line="-1"/>
+        <source>收起推荐列表</source>
+        <translation>Close recommendation list</translation>
     </message>
     <message>
         <location filename="Oran7UiMessages.h" line="+46"/>
@@ -159,25 +170,25 @@
         <translation>No recommendations match your filters. Adjust filters and retry</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+794"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+1774"/>
         <source> FPS，不低于录制帧率。
 修改后自动保存并更新预览。</source>
         <translation> FPS, at least the recording frame rate.
 Changes are saved and applied automatically.</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingOutputCard.qml" line="+63"/>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+259"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingOutputCard.qml" line="+81"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+288"/>
         <source>直播推流</source>
         <translation>Live streaming</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-223"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-238"/>
         <source>输出控制</source>
         <translation>Output control</translation>
     </message>
     <message>
-        <location line="+225"/>
+        <location line="+240"/>
         <source>B站直播</source>
         <translation>Bilibili Live</translation>
     </message>
@@ -227,12 +238,12 @@ Changes are saved and applied automatically.</translation>
         <translation>Stream system audio</translation>
     </message>
     <message>
-        <location line="-234"/>
+        <location line="-241"/>
         <source>录制格式</source>
         <translation>Recording format</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+68"/>
         <source> FPS，不得超过左侧采集帧率。</source>
         <translation> FPS, up to the capture frame rate.</translation>
     </message>
@@ -267,7 +278,7 @@ Changes are saved and applied automatically.</translation>
         <translation> · Disconnected</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-776"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-1771"/>
         <source>/小时 · 仅视频估算</source>
         <translation>/hour · Video estimate</translation>
     </message>
@@ -302,17 +313,12 @@ Changes are saved and applied automatically.</translation>
         <translation>8 Mbps · Balanced</translation>
     </message>
     <message>
-        <location filename="../src/qml/RightPage/TopMenuBar/BilibiliLoginPopup.qml" line="+67"/>
+        <location filename="../src/qml/RightPage/TopMenuBar/BilibiliLoginPopup.qml" line="+63"/>
         <source>B站扫码登录</source>
         <translation>Sign in to Bilibili</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7AuthorBriefItem.qml" line="+15"/>
-        <source>Created author by Oran柒 ヾ(≧ ▽ ≦)ゝ</source>
-        <translation>Created by Oran7 ヾ(≧ ▽ ≦)ゝ</translation>
-    </message>
-    <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7ScreenCaptureComponent.qml" line="+44"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingPreview.qml" line="-61"/>
         <source>DXGI格式:  </source>
         <translation>DXGI format:  </translation>
     </message>
@@ -327,22 +333,12 @@ Changes are saved and applied automatically.</translation>
         <translation>Enter: save and apply the current input.</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7AuthorBriefItem.qml" line="-1"/>
-        <source>Every free Music 可以导入.(支持mp3，flac无损格式等)</source>
-        <translation>Import your music, including MP3 and lossless FLAC.</translation>
-    </message>
-    <message>
-        <location line="+84"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7AuthorBriefItem.qml" line="+99"/>
         <source>Hello!欢迎使用</source>
         <translation>Hello! Welcome</translation>
     </message>
     <message>
-        <location line="-82"/>
-        <source>Oran7CloudMusic of Version is 0.7 ,仍在努力创作中~ o((&gt;ω&lt; ))o</source>
-        <translation>Oran7CloudMusic v0.7 — still creating~ o((&gt;ω&lt; ))o</translation>
-    </message>
-    <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicPlayControls.qml" line="+79"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicPlayControls.qml" line="-473"/>
         <source>Oran7MusicPlayer期待你的播放~</source>
         <translation>Oran7 Music Player is ready for your music~</translation>
     </message>
@@ -367,12 +363,7 @@ Changes are saved and applied automatically.</translation>
         <translation>TURN username</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7AuthorBriefItem.qml" line="-3"/>
-        <source>VideoPlayer模块稳定支持播放4k60fps高帧率视频资源文件~</source>
-        <translation>The video player supports 4K 60 FPS video~</translation>
-    </message>
-    <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingSettingsPopup.qml" line="-3"/>
+        <location line="-3"/>
         <source>WHIP Bearer 凭据</source>
         <translation>WHIP bearer token</translation>
     </message>
@@ -387,19 +378,9 @@ Changes are saved and applied automatically.</translation>
         <translation>WHIP streaming</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7AuthorBriefItem.qml" line="+87"/>
-        <source>⇲author by Oran柒</source>
-        <translation>⇲ Created by Oran7</translation>
-    </message>
-    <message>
-        <location filename="../src/qml/LeftPage/LeftPage.qml" line="+433"/>
+        <location filename="../src/qml/LeftPage/LeftPage.qml" line="+427"/>
         <source>∨  更多</source>
         <translation>∨  More</translation>
-    </message>
-    <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7NetEaseLoginPopup.qml" line="+61"/>
-        <source>✓ 已登录：</source>
-        <translation>✓ Signed in: </translation>
     </message>
     <message>
         <location filename="../src/qml/RightPage/TopMenuBar/BilibiliLoginPopup.qml" line="+59"/>
@@ -407,17 +388,12 @@ Changes are saved and applied automatically.</translation>
         <translation>✓ Signed in</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7AuthorBriefItem.qml" line="+1"/>
-        <source>⫸喜欢专注于C艹开发，QtQuick前端创作及ffmpeg音视频处理技术~</source>
-        <translation>⫸ Focused on C++, Qt Quick interfaces and FFmpeg media processing~</translation>
-    </message>
-    <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+793"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+1788"/>
         <source>上限 </source>
         <translation>Up to </translation>
     </message>
     <message>
-        <location filename="../src/qml/RightPage/MainStackView/LocalMusicStack.qml" line="+112"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7IntegratedMusicStack.qml" line="+41"/>
         <source>下载中歌曲</source>
         <translation>Downloads</translation>
     </message>
@@ -428,6 +404,7 @@ Changes are saved and applied automatically.</translation>
     </message>
     <message>
         <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-93"/>
+        <location line="+319"/>
         <source>不透明度</source>
         <translation>Opacity</translation>
     </message>
@@ -437,7 +414,7 @@ Changes are saved and applied automatically.</translation>
         <translation>Chinese</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-789"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-1784"/>
         <source>为复杂细节保留更多余量，文件很大，画质提升可能有限</source>
         <translation>More room for complex details; very large files with potentially limited quality gains.</translation>
     </message>
@@ -447,7 +424,7 @@ Changes are saved and applied automatically.</translation>
         <translation>More detail for text and motion, with moderate file sizes.</translation>
     </message>
     <message>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MainUiSettingWindow.qml" line="+150"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MainUiSettingWindow.qml" line="+152"/>
         <source>主界面背景</source>
         <translation>Main background</translation>
     </message>
@@ -467,9 +444,10 @@ Changes are saved and applied automatically.</translation>
         <translation>QR code expired. Refresh to try again.</translation>
     </message>
     <message>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7MusicTerminalStack.qml" line="+26"/>
         <location filename="Oran7UiMessages.h" line="+1"/>
-        <source>从网易云搜索</source>
-        <translation>Search NetEase</translation>
+        <source>集成音乐终端</source>
+        <translation>Music Terminal</translation>
     </message>
     <message>
         <location filename="../src/qml/RightPage/TopMenuBar/BilibiliLoginPopup.qml" line="+44"/>
@@ -489,12 +467,12 @@ Changes are saved and applied automatically.</translation>
         <translation>Save MP4</translation>
     </message>
     <message>
-        <location filename="Oran7UiMessages.h" line="+2"/>
+        <location filename="Oran7UiMessages.h" line="+1"/>
         <source>保存失败</source>
         <translation>Save failed</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+858"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+1854"/>
         <source>保存目录</source>
         <translation>Save folder</translation>
     </message>
@@ -509,28 +487,28 @@ Changes are saved and applied automatically.</translation>
         <translation>Signaling username</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingOutputCard.qml" line="+39"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingOutputCard.qml" line="+65"/>
         <source>停止</source>
         <translation>Stop</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7PlaylistSelection.qml" line="+95"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7PlaylistSelection.qml" line="+96"/>
         <source>全选</source>
         <translation>Select all</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7CaptionBar.qml" line="+129"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7CaptionBar.qml" line="+131"/>
         <location filename="Oran7UiMessages.h" line="+1"/>
         <source>切换主题</source>
         <translation>Switch theme</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7PlaylistHeader.qml" line="+26"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7PlaylistHeader.qml" line="+83"/>
         <source>列表</source>
         <translation>Playlist</translation>
     </message>
     <message>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-409"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-878"/>
         <source>列表文字大小</source>
         <translation>List font size</translation>
     </message>
@@ -545,12 +523,12 @@ Changes are saved and applied automatically.</translation>
         <translation>Refresh QR code</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7VideoRendererItem.qml" line="+86"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7VideoRendererItem.qml" line="+94"/>
         <source>刷新帧率: </source>
         <translation>Refresh FPS: </translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-253"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-309"/>
         <location line="+1"/>
         <source>刷新显示器</source>
         <translation>Refresh displays</translation>
@@ -561,7 +539,7 @@ Changes are saved and applied automatically.</translation>
         <translation>Live</translation>
     </message>
     <message>
-        <location filename="../src/qml/RightPage/MainStackView/VideoPlayerStack.qml" line="+632"/>
+        <location filename="../src/qml/RightPage/MainStackView/VideoPlayerStack.qml" line="+637"/>
         <source>刷新直播流</source>
         <translation>Refresh stream</translation>
     </message>
@@ -576,51 +554,52 @@ Changes are saved and applied automatically.</translation>
         <translation>Full screen</translation>
     </message>
     <message>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+137"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+174"/>
         <source>动态渐变</source>
         <translation>Animated gradient</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+132"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+187"/>
         <source>原始尺寸</source>
         <translation>Original size</translation>
     </message>
     <message>
         <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7EqualizerWindow.qml" line="+33"/>
         <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingSettingsPopup.qml" line="+51"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-1237"/>
         <source>取消</source>
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7NetEaseLoginPopup.qml" line="+155"/>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7QQMusicLoginPopup.qml" line="+183"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicLoginPopup.qml" line="+213"/>
         <source>取消登录</source>
         <translation>Cancel sign-in</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+114"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+1352"/>
         <source>同一码率下，提高帧率不会增加估算体积，每帧可分配的数据会减少。编码负载还取决于分辨率、帧率和编码器；实际体积会浮动。</source>
         <translation>At a fixed bitrate, higher FPS does not increase the estimated size but leaves less data per frame. Encoding load also depends on resolution, frame rate and encoder. Actual file sizes vary.</translation>
     </message>
     <message>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+273"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+386"/>
         <source>启用</source>
         <translation>Enabled</translation>
     </message>
     <message>
         <location filename="../src/qml/Settings/SettingWindows/Oran7MainUiSettingWindow.qml" line="+304"/>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-258"/>
-        <location line="+104"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-354"/>
+        <location line="+130"/>
         <source>启用模糊</source>
         <translation>Enable blur</translation>
     </message>
     <message>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-165"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-208"/>
         <source>图标颜色</source>
         <translation>Icon color</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7NetEaseLoginPopup.qml" line="-49"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicLoginPopup.qml" line="-200"/>
+        <location line="+162"/>
         <source>在浏览器中打开登录</source>
         <translation>Sign in with browser</translation>
     </message>
@@ -640,12 +619,13 @@ Changes are saved and applied automatically.</translation>
         <translation>Developer mode</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingPreview.qml" line="+143"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingPreview.qml" line="-27"/>
         <source>预览尚未启动</source>
         <translation>Preview has not started</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+83"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7VideoPlayerSettingWindow.qml" line="+106"/>
         <source>填充</source>
         <translation>Fill</translation>
     </message>
@@ -653,11 +633,6 @@ Changes are saved and applied automatically.</translation>
         <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7VideoRendererItem.qml" line="-1"/>
         <source>填充模式: </source>
         <translation>Fit mode: </translation>
-    </message>
-    <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7AuthorBriefItem.qml" line="-84"/>
-        <source>好喜欢好喜欢好喜欢好喜欢好喜欢好喜欢好喜欢C++！！！！！！！</source>
-        <translation>I love, love, love C++!</translation>
     </message>
     <message>
         <location filename="../src/qml/Components/Oran7SettingUiWindowItems/Oran7UiPreferencesGroup.qml" line="-41"/>
@@ -671,7 +646,7 @@ Changes are saved and applied automatically.</translation>
         <translation>Could not save font settings</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-96"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-97"/>
         <source>宽</source>
         <translation>Width</translation>
     </message>
@@ -681,12 +656,12 @@ Changes are saved and applied automatically.</translation>
         <translation>Width and height must be even numbers of at least 16.</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7NetEaseLoginPopup.qml" line="+94"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7NetEaseLoginPopup.qml" line="+12"/>
         <source>将打开浏览器，请在浏览器内完成登录；</source>
         <translation>A browser will open. Complete sign-in there.</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingToolbar.qml" line="+47"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingToolbar.qml" line="+49"/>
         <source>就绪</source>
         <translation>Ready</translation>
     </message>
@@ -696,8 +671,8 @@ Changes are saved and applied automatically.</translation>
         <translation>Left Shift + Delete: clear the focused field.</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-233"/>
-        <location line="+145"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-416"/>
+        <location line="+318"/>
         <source>已保存</source>
         <translation>Saved</translation>
     </message>
@@ -707,7 +682,7 @@ Changes are saved and applied automatically.</translation>
         <translation>Saved settings restored</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-145"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-318"/>
         <source>应用中</source>
         <translation>Applying</translation>
     </message>
@@ -717,12 +692,12 @@ Changes are saved and applied automatically.</translation>
         <translation>Apply failed</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingOutputCard.qml" line="-15"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingOutputCard.qml" line="-18"/>
         <source>开始录制</source>
         <translation>Record</translation>
     </message>
     <message>
-        <location filename="../src/qml/RightPage/MainStackView/VideoPlayerStack.qml" line="-507"/>
+        <location filename="../src/qml/RightPage/MainStackView/VideoPlayerStack.qml" line="-514"/>
         <source>文件路径无效</source>
         <translation>Invalid file path</translation>
     </message>
@@ -748,7 +723,7 @@ Changes are saved and applied automatically.</translation>
     </message>
     <message>
         <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7VideoLibraryPage.qml" line="+210"/>
-        <location line="+219"/>
+        <location line="+217"/>
         <location line="+40"/>
         <location filename="../src/qml/RightPage/MainStackView/VideoPlayerStack.qml" line="+12"/>
         <source>直播间</source>
@@ -756,12 +731,12 @@ Changes are saved and applied automatically.</translation>
     </message>
     <message>
         <location filename="../src/qml/RightPage/MainStackView/VideoPlayerStack.qml" line="+1"/>
-        <location line="+359"/>
+        <location line="+365"/>
         <source>正在连接直播间…</source>
         <translation>Connecting to live room…</translation>
     </message>
     <message>
-        <location line="-335"/>
+        <location line="-341"/>
         <source>直播连接失败，房间可能未开播，请重试</source>
         <translation>Connection failed. The room may be offline. Try again.</translation>
     </message>
@@ -771,12 +746,12 @@ Changes are saved and applied automatically.</translation>
         <translation>Video files (*.mp4 *.mkv *.mov *.avi *.flv *.webm *.ts *.m4v)</translation>
     </message>
     <message>
-        <location line="+196"/>
+        <location line="+204"/>
         <source>视频库</source>
         <translation>Video library</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+41"/>
         <source>详情与设置</source>
         <translation>Details &amp; settings</translation>
     </message>
@@ -786,7 +761,12 @@ Changes are saved and applied automatically.</translation>
         <translation>Preparing video…</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-1"/>
+        <source>正在缓冲…</source>
+        <translation>Buffering…</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>点击播放以打开当前内容</source>
         <translation>Press Play to open this content.</translation>
     </message>
@@ -831,17 +811,17 @@ Changes are saved and applied automatically.</translation>
         <translation>Recording and streaming</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingToolbar.qml" line="+359"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingToolbar.qml" line="+377"/>
         <source>录制后显示文件保存位置</source>
         <translation>The saved file path appears after recording</translation>
     </message>
     <message>
-        <location line="-359"/>
+        <location line="-377"/>
         <source>录制失败</source>
         <translation>Recording failed</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+234"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+417"/>
         <source>录制帧率上限 · FPS</source>
         <translation>Recording limit · FPS</translation>
     </message>
@@ -876,23 +856,23 @@ Changes are saved and applied automatically.</translation>
         <translation>Recording request rejected. Check the current state.</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-288"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-483"/>
         <source>采集上限 %1 FPS</source>
         <translation>Capture limit %1 FPS</translation>
     </message>
     <message>
-        <location line="+54"/>
-        <location line="+145"/>
+        <location line="+66"/>
+        <location line="+318"/>
         <source>待保存</source>
         <translation>Unsaved</translation>
     </message>
     <message>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+306"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+419"/>
         <source>悬浮</source>
         <translation>Floating</translation>
     </message>
     <message>
-        <location filename="../src/qml/RightPage/MainStackView/LocalMusicStack.qml" line="+0"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7IntegratedMusicStack.qml" line="+0"/>
         <source>我整合的音乐</source>
         <translation>My collection</translation>
     </message>
@@ -908,12 +888,12 @@ Changes are saved and applied automatically.</translation>
     </message>
     <message>
         <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7FileDialog.qml" line="+8"/>
-        <location filename="../src/qml/RightPage/MainStackView/VideoPlayerStack.qml" line="-359"/>
+        <location filename="../src/qml/RightPage/MainStackView/VideoPlayerStack.qml" line="-366"/>
         <source>所有文件 (*)</source>
         <translation>All files (*)</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-679"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-1664"/>
         <source>手动输入 0.1～200 Mbps，保留精确设置</source>
         <translation>Enter an exact bitrate from 0.1 to 200 Mbps.</translation>
     </message>
@@ -923,7 +903,7 @@ Changes are saved and applied automatically.</translation>
         <translation>Scanned. Confirm sign-in on your phone.</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7ScreenCaptureComponent.qml" line="-2"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingPreview.qml" line="-58"/>
         <source>抓屏尺寸: </source>
         <translation>Capture size: </translation>
     </message>
@@ -933,7 +913,7 @@ Changes are saved and applied automatically.</translation>
         <translation>Capture FPS: </translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+670"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+1652"/>
         <source>排查采集问题时开启。</source>
         <translation>Enable to diagnose capture problems.</translation>
     </message>
@@ -943,7 +923,7 @@ Changes are saved and applied automatically.</translation>
         <translation>Sound volume</translation>
     </message>
     <message>
-        <location filename="../src/qml/RightPage/MainStackView/Oran7QQMusicStack.qml" line="+55"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7QQMusicStack.qml" line="+84"/>
         <source>请输入歌曲、歌手或专辑</source>
         <translation>Enter a song, artist or album</translation>
     </message>
@@ -953,39 +933,35 @@ Changes are saved and applied automatically.</translation>
         <translation>Search service is not connected</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7MusicTerminalStack.qml" line="+91"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7QQMusicStack.qml" line="+14"/>
         <source>QQ 音乐</source>
         <translation>QQ Music</translation>
     </message>
     <message>
-        <location line="+31"/>
-        <source>搜索 QQ 音乐</source>
-        <translation>Search QQ Music</translation>
-    </message>
-    <message>
-        <location line="+29"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicSearchBar.qml" line="+79"/>
         <source>搜索</source>
         <translation>Search</translation>
     </message>
     <message>
-        <location line="+24"/>
-        <location line="+107"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7QQMusicStack.qml" line="+57"/>
         <source>扫码登录</source>
         <translation>Scan to sign in</translation>
     </message>
     <message>
-        <location line="-74"/>
-        <location filename="../src/qml/RightPage/MainStackView/SearchMusicStack.qml" line="-8"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7NetEaseMusicStack.qml" line="+208"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7QQMusicStack.qml" line="-22"/>
         <source>搜索结果</source>
         <translation>Search results</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+110"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7QQMusicStack.qml" line="+27"/>
         <source>正在加载喜欢的音乐…</source>
         <translation>Loading liked songs…</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7QQMusicStack.qml" line="+1"/>
         <source>喜欢列表尚未同步</source>
         <translation>Liked songs have not been synced</translation>
     </message>
@@ -995,12 +971,13 @@ Changes are saved and applied automatically.</translation>
         <translation>No liked songs yet</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7NetEaseMusicStack.qml" line="-11"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7QQMusicStack.qml" line="+1"/>
         <source>登录后查看喜欢的音乐</source>
         <translation>Sign in to view liked songs</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7QQMusicStack.qml" line="+1"/>
         <source>正在搜索…</source>
         <translation>Searching…</translation>
     </message>
@@ -1011,13 +988,13 @@ Changes are saved and applied automatically.</translation>
     </message>
     <message>
         <location line="-1"/>
-        <location line="+12"/>
+        <location line="+3"/>
         <source>搜索歌曲、歌手或专辑</source>
         <translation>Search songs, artists or albums</translation>
     </message>
     <message>
         <location line="-1"/>
-        <location line="+41"/>
+        <location line="+12"/>
         <source>QQ 音乐服务暂未连接</source>
         <translation>QQ Music service is not connected</translation>
     </message>
@@ -1032,27 +1009,22 @@ Changes are saved and applied automatically.</translation>
         <translation>Signed in to QQ Music</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>登录后同步喜欢的音乐</source>
-        <translation>Sign in to sync liked songs</translation>
-    </message>
-    <message>
-        <location line="+9"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicListStatusBar.qml" line="+45"/>
         <source>刷新列表</source>
         <translation>Refresh list</translation>
     </message>
     <message>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-336"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-449"/>
         <source>播放控制栏</source>
         <translation>Playback controls</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+183"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+197"/>
         <source>文件保存</source>
         <translation>File output</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+37"/>
         <source>文件名前缀</source>
         <translation>Filename prefix</translation>
     </message>
@@ -1067,7 +1039,7 @@ Changes are saved and applied automatically.</translation>
         <translation>File recording creates a separate MP4. Streaming requires a valid WHIP service.</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-892"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-1892"/>
         <source>文件较小，适合静态演示；快速运动细节可能较少</source>
         <translation>Small files for static presentations; fast motion may lose detail.</translation>
     </message>
@@ -1087,12 +1059,12 @@ Changes are saved and applied automatically.</translation>
         <translation>Could not load the English translation resource</translation>
     </message>
     <message>
-        <location filename="../main.qml" line="+151"/>
+        <location filename="../main.qml" line="+165"/>
         <source>无网络</source>
         <translation>Offline</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7NetEaseLoginPopup.qml" line="+14"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicLoginPopup.qml" line="+99"/>
         <source>无网络连接</source>
         <translation>No network connection</translation>
     </message>
@@ -1107,7 +1079,9 @@ Changes are saved and applied automatically.</translation>
         <translation>Hardware decoding: </translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+567"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+776"/>
+        <location line="+724"/>
+        <location line="+71"/>
         <source>显示器</source>
         <translation>Display</translation>
     </message>
@@ -1117,38 +1091,37 @@ Changes are saved and applied automatically.</translation>
         <translation>Display </translation>
     </message>
     <message>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7VideoPlayerSettingWindow.qml" line="+93"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7VideoPlayerSettingWindow.qml" line="-11"/>
         <source>显示视频信息</source>
         <translation>Show video info</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+71"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+38"/>
         <source>显示鼠标</source>
         <translation>Show cursor</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7LyricsView.qml" line="+42"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7LyricsView.qml" line="+74"/>
         <source>未找到歌词...</source>
         <translation>No lyrics found...</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7NetEaseLoginButton.qml" line="+50"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicAccountButton.qml" line="+21"/>
         <source>未登录∧</source>
         <translation>Sign in ∧</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-198"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-504"/>
         <source>本地 MP4</source>
         <translation>Local MP4</translation>
     </message>
     <message>
-        <location filename="../src/qml/RightPage/MainStackView/LocalMusicStack.qml" line="+0"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7IntegratedMusicStack.qml" line="+0"/>
         <source>本地音乐</source>
         <translation>Local music</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicPlayControls.qml" line="+442"/>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+553"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+666"/>
         <source>标准</source>
         <translation>Standard</translation>
     </message>
@@ -1188,34 +1161,44 @@ Changes are saved and applied automatically.</translation>
         <translation>Title bar selected color</translation>
     </message>
     <message>
-        <location line="+81"/>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-453"/>
-        <location line="+105"/>
+        <location line="+82"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-540"/>
+        <location line="+131"/>
         <source>模糊亮度</source>
         <translation>Blur brightness</translation>
     </message>
     <message>
         <location line="+14"/>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-91"/>
-        <location line="+105"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-293"/>
+        <location line="+176"/>
+        <location line="+131"/>
         <source>模糊对比度</source>
         <translation>Blur contrast</translation>
     </message>
     <message>
         <location line="-28"/>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-133"/>
-        <location line="+105"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-308"/>
+        <location line="+149"/>
+        <location line="+131"/>
         <source>模糊饱和度</source>
         <translation>Blur saturation</translation>
     </message>
     <message>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-45"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-141"/>
+        <location line="+131"/>
+        <source>磨砂描边宽度</source>
+        <translation>Frosted border width</translation>
+    </message>
+    <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7LyricsStage.qml" line="+78"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7LyricsWorkspace.qml" line="+213"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-61"/>
         <source>歌词</source>
         <translation>Lyrics</translation>
     </message>
     <message>
-        <location line="+17"/>
-        <location line="+91"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+17"/>
+        <location line="+178"/>
         <source>歌词字号</source>
         <translation>Lyrics font size</translation>
     </message>
@@ -1251,17 +1234,32 @@ Changes are saved and applied automatically.</translation>
         <translation>Pause</translation>
     </message>
     <message>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-191"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-278"/>
         <source>歌词窗口</source>
         <translation>Lyrics window</translation>
     </message>
     <message>
-        <location line="-226"/>
+        <location line="-289"/>
         <source>列表背景颜色</source>
         <translation>Playlist background color</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+75"/>
+        <source>列表背景不透明度</source>
+        <translation>Playlist background opacity</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>启用列表背景模糊</source>
+        <translation>Enable playlist background blur</translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>模糊度</source>
+        <translation>Blur amount</translation>
+    </message>
+    <message>
+        <location line="-90"/>
         <source>取色板</source>
         <translation>Color picker</translation>
     </message>
@@ -1281,81 +1279,97 @@ Changes are saved and applied automatically.</translation>
         <translation>Playlist accent color</translation>
     </message>
     <message>
-        <location line="+195"/>
+        <location line="+258"/>
         <source>歌词颜色</source>
         <translation>Lyrics color</translation>
     </message>
     <message>
-        <location line="+287"/>
+        <location line="+374"/>
         <source>音效均衡器</source>
         <translation>Audio equalizer</translation>
     </message>
     <message>
+        <location line="+227"/>
         <source>音频可视化效果</source>
         <translation>Audio visualization</translation>
     </message>
     <message>
+        <location line="+15"/>
         <source>启用音频可视化</source>
         <translation>Enable audio visualization</translation>
     </message>
     <message>
+        <location line="+10"/>
         <source>当前柱数 %1</source>
         <translation>Bars: %1</translation>
     </message>
     <message>
+        <location line="+4"/>
         <source>频谱柱宽（px）</source>
         <translation>Bar width (px)</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>柱间距（px）</source>
         <translation>Bar spacing (px)</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>频谱高度（px）</source>
         <translation>Spectrum height (px)</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>最大柱高（px，0 不限）</source>
         <translation>Max bar height (px, 0 = unlimited)</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>底部偏移（px）</source>
         <translation>Bottom offset (px)</translation>
     </message>
     <message>
+        <location line="+2"/>
         <source>灵敏度</source>
         <translation>Sensitivity</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>最低频率（Hz）</source>
         <translation>Lowest frequency (Hz)</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>最高频率（Hz）</source>
         <translation>Highest frequency (Hz)</translation>
     </message>
     <message>
+        <location line="+17"/>
         <source>频谱显示屏幕</source>
         <translation>Spectrum display</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>主屏</source>
         <translation>Primary display</translation>
     </message>
     <message>
+        <location line="+0"/>
         <source>跟随主窗口</source>
         <translation>Follow main window</translation>
     </message>
     <message>
+        <location line="+5"/>
         <source>频谱窗口置顶</source>
         <translation>Keep spectrum above windows</translation>
     </message>
     <message>
+        <location line="+8"/>
         <source>频谱两端贴边</source>
         <translation>Stretch spectrum to screen edges</translation>
     </message>
     <message>
-        <location line="+69"/>
+        <location line="-226"/>
         <source>低音增强 (dB)</source>
         <translation>Bass boost (dB)</translation>
     </message>
@@ -1380,12 +1394,14 @@ Changes are saved and applied automatically.</translation>
         <translation>Crossfeed</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicLoginPopup.qml" line="+37"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-719"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+2"/>
         <source>关闭</source>
         <translation>Off</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+1"/>
         <source>轻</source>
         <translation>Light</translation>
     </message>
@@ -1435,24 +1451,24 @@ Changes are saved and applied automatically.</translation>
         <translation>Reset to flat</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingOutputCard.qml" line="-13"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingOutputCard.qml" line="-21"/>
         <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingToolbar.qml" line="-1"/>
         <source>正在保存文件，请稍候…</source>
         <translation>Saving file, please wait…</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingToolbar.qml" line="+280"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingToolbar.qml" line="+298"/>
         <location line="+31"/>
         <source>麦克风</source>
         <translation>Microphone</translation>
     </message>
     <message>
-        <location line="-62"/>
+        <location line="-61"/>
         <source>系统声音音量</source>
         <translation>System audio volume</translation>
     </message>
     <message>
-        <location line="-132"/>
+        <location line="-131"/>
         <source>已静音</source>
         <translation>Muted</translation>
     </message>
@@ -1487,12 +1503,12 @@ Changes are saved and applied automatically.</translation>
         <translation>Live monitoring</translation>
     </message>
     <message>
-        <location line="+59"/>
+        <location line="+58"/>
         <source>调整录制与推流的系统声音音量，不改变 Windows 音量</source>
         <translation>Adjust system audio volume for recording and streaming without changing Windows volume</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+24"/>
         <location line="+27"/>
         <source>采集 Windows 默认麦克风，与系统声音混音后录制或推流</source>
         <translation>Capture the default Windows microphone and mix it with system audio for recording or streaming</translation>
@@ -1503,13 +1519,13 @@ Changes are saved and applied automatically.</translation>
         <translation>Microphone volume</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingOutputCard.qml" line="-11"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingOutputCard.qml" line="-26"/>
         <source>本地录制</source>
         <translation>Local recording</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <location line="+15"/>
+        <location line="+23"/>
+        <location line="+23"/>
         <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingToolbar.qml" line="+42"/>
         <source>正在停止推流…</source>
         <translation>Stopping stream…</translation>
@@ -1535,13 +1551,13 @@ Changes are saved and applied automatically.</translation>
         <translation>Preparing…</translation>
     </message>
     <message>
-        <location line="-18"/>
+        <location line="-26"/>
         <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingToolbar.qml" line="-1"/>
         <source>正在连接推流服务器…</source>
         <translation>Connecting to stream server…</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingPreview.qml" line="-75"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingPreview.qml" line="-203"/>
         <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingToolbar.qml" line="+2"/>
         <source>推流中</source>
         <translation>Streaming</translation>
@@ -1552,8 +1568,9 @@ Changes are saved and applied automatically.</translation>
         <translation>Audio monitoring: %1</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingOutputCard.qml" line="+3"/>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingToolbar.qml" line="-348"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingOutputCard.qml" line="-1"/>
+        <location line="+4"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingToolbar.qml" line="-366"/>
         <source>正在准备编码器与输出…</source>
         <translation>Preparing encoder and output…</translation>
     </message>
@@ -1590,14 +1607,14 @@ Changes are saved and applied automatically.</translation>
         <translation>This display is disconnected</translation>
     </message>
     <message>
-        <location filename="../src/qml/RightPage/MainStackView/SearchMusicStack.qml" line="-174"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7NetEaseMusicStack.qml" line="-169"/>
         <source>注意这里的 &quot;喜欢&quot;操作 和 &quot;拖动排序操作&quot;:
 都会同步到您的网易云音乐官方账号上哦。</source>
         <translation>Likes and drag-to-reorder actions here
 are synced with your NetEase Music account.</translation>
     </message>
     <message>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MainUiSettingWindow.qml" line="-275"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MainUiSettingWindow.qml" line="-276"/>
         <source>深色模式</source>
         <translation>Is Dark Mode</translation>
     </message>
@@ -1632,7 +1649,7 @@ are synced with your NetEase Music account.</translation>
         <translation>Source size: </translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7ScreenCaptureComponent.qml" line="-2"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingPreview.qml" line="+201"/>
         <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7VideoRendererItem.qml" line="+1"/>
         <source>源帧格式: </source>
         <translation>Source format: </translation>
@@ -1643,7 +1660,7 @@ are synced with your NetEase Music account.</translation>
         <translation>Skip liked songs in discovery</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicPlayControls.qml" line="+33"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicPlayControls.qml" line="+415"/>
         <source>灵动岛</source>
         <translation>Lyrics island</translation>
     </message>
@@ -1668,309 +1685,397 @@ are synced with your NetEase Music account.</translation>
         <translation>Generating...</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+286"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+1333"/>
         <source>画质设置</source>
         <translation>Video quality</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingPreview.qml" line="+67"/>
-        <location filename="../src/qml/RightPage/MainStackView/VideoPlayerStack.qml" line="+333"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingPreview.qml" line="-219"/>
+        <location filename="../src/qml/RightPage/MainStackView/VideoPlayerStack.qml" line="+340"/>
         <source>画面信息</source>
         <translation>Frame info</translation>
     </message>
     <message>
-        <source>画面图层</source>
-        <translation>Scene layers</translation>
-    </message>
-    <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-1464"/>
+        <location line="+1222"/>
         <source>添加采集源</source>
         <translation>Add capture source</translation>
     </message>
     <message>
+        <location line="-99"/>
         <source>场景</source>
         <translation>Scene</translation>
     </message>
     <message>
+        <location line="-1047"/>
+        <location line="+1072"/>
         <source>场景设置</source>
         <translation>Scene settings</translation>
     </message>
     <message>
+        <location line="-1054"/>
         <source>场景名称</source>
         <translation>Scene name</translation>
     </message>
     <message>
+        <location line="+5"/>
         <source>重命名</source>
         <translation>Rename</translation>
     </message>
     <message>
+        <location line="+11"/>
+        <location line="+1028"/>
         <source>新建场景</source>
         <translation>New scene</translation>
     </message>
     <message>
+        <location line="-1166"/>
         <source>场景 %1</source>
         <translation>Scene %1</translation>
     </message>
     <message>
+        <location line="+147"/>
         <source>确认删除</source>
         <translation>Confirm deletion</translation>
     </message>
     <message>
+        <location line="+0"/>
+        <location line="+1023"/>
         <source>删除场景</source>
         <translation>Delete scene</translation>
     </message>
     <message>
+        <location line="-568"/>
+        <source>全局 • %1FPS</source>
+        <translation>Global • %1 FPS</translation>
+    </message>
+    <message>
+        <location line="+594"/>
+        <location line="+132"/>
         <source>源</source>
         <translation>Sources</translation>
     </message>
     <message>
+        <location line="-128"/>
+        <location line="+133"/>
         <source>当前场景没有源</source>
         <translation>This scene has no sources</translation>
     </message>
     <message>
+        <location line="-153"/>
         <source>上移场景</source>
         <translation>Move scene up</translation>
     </message>
     <message>
+        <location line="-646"/>
+        <source>无法调整源的采集帧率</source>
+        <translation>Unable to change the source capture frame rate</translation>
+    </message>
+    <message>
+        <location line="+67"/>
+        <location line="+17"/>
+        <source>源采集帧率</source>
+        <translation>Source capture frame rate</translation>
+    </message>
+    <message>
+        <location line="+567"/>
         <source>下移场景</source>
         <translation>Move scene down</translation>
     </message>
     <message>
+        <location line="+47"/>
         <source>显示源</source>
         <translation>Show source</translation>
     </message>
     <message>
+        <location line="+0"/>
         <source>隐藏源</source>
         <translation>Hide source</translation>
     </message>
     <message>
+        <location line="+7"/>
         <source>解锁变换</source>
         <translation>Unlock transform</translation>
     </message>
     <message>
+        <location line="+0"/>
         <source>锁定变换</source>
         <translation>Lock transform</translation>
     </message>
     <message>
+        <location line="+15"/>
         <source>删除源</source>
         <translation>Remove source</translation>
     </message>
     <message>
+        <location line="+5"/>
         <source>上移源</source>
         <translation>Move source up</translation>
     </message>
     <message>
+        <location line="+5"/>
         <source>下移源</source>
         <translation>Move source down</translation>
     </message>
     <message>
+        <location line="-716"/>
         <source>窗口采集</source>
         <translation>Window capture</translation>
     </message>
     <message>
+        <location line="-493"/>
         <source>图片…</source>
         <translation>Image…</translation>
     </message>
     <message>
+        <location line="+30"/>
         <source>选择图片</source>
         <translation>Select image</translation>
     </message>
     <message>
+        <location line="+2"/>
+        <location line="+462"/>
         <source>图片文件</source>
         <translation>Image file</translation>
     </message>
     <message>
+        <location line="-461"/>
         <source>所有文件</source>
         <translation>All files</translation>
     </message>
     <message>
+        <location line="+495"/>
         <source>浏览…</source>
         <translation>Browse…</translation>
     </message>
     <message>
+        <location line="+0"/>
         <source>重新选择…</source>
         <translation>Choose another…</translation>
     </message>
     <message>
+        <location line="-15"/>
         <source>无法切换显示器</source>
         <translation>Could not switch displays</translation>
     </message>
     <message>
+        <location line="-475"/>
+        <location filename="Oran7UiMessages.h" line="+108"/>
         <source>无法读取图片文件</source>
         <translation>Could not read the image file</translation>
     </message>
     <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingPreview.qml" line="-551"/>
+        <location line="+51"/>
         <source>默认场景</source>
         <translation>Default scene</translation>
     </message>
     <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+1125"/>
+        <location line="+125"/>
         <source>待连接</source>
         <translation>Waiting</translation>
     </message>
     <message>
+        <location filename="Oran7UiMessages.h" line="-1"/>
         <source>等待窗口重新打开</source>
         <translation>Waiting for the window to reopen</translation>
     </message>
     <message>
+        <location line="+2"/>
         <source>场景文件不可写</source>
         <translation>The scene file cannot be written</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>无法读取场景文件</source>
         <translation>Could not read the scene file</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>场景文件格式或版本不受支持</source>
         <translation>Unsupported scene file format or version</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>场景数据无效</source>
         <translation>Invalid scene data</translation>
     </message>
     <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingPreview.qml" line="+65"/>
         <source>无法恢复场景中的源</source>
         <translation>Could not restore a source in this scene</translation>
     </message>
     <message>
+        <location filename="Oran7UiMessages.h" line="+1"/>
         <source>无法保存场景文件</source>
         <translation>Could not save the scene file</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>场景文件正在被写入</source>
         <translation>The scene file is being written</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>场景文件已被其他程序修改</source>
         <translation>The scene file was changed by another process</translation>
     </message>
     <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-1298"/>
         <source>窗口采集…</source>
         <translation>Window capture…</translation>
     </message>
     <message>
+        <location line="+128"/>
         <source>选择采集窗口</source>
         <translation>Choose a window to capture</translation>
     </message>
     <message>
+        <location line="+33"/>
         <source>搜索窗口或应用</source>
         <translation>Search windows or apps</translation>
     </message>
     <message>
+        <location line="+30"/>
         <source>已最小化</source>
         <translation>Minimized</translation>
     </message>
     <message>
+        <location line="+14"/>
         <source>窗口已关闭或无法采集，请重新选择</source>
         <translation>This window closed or cannot be captured. Choose another window.</translation>
     </message>
     <message>
+        <location line="+9"/>
         <source>没有匹配的窗口</source>
         <translation>No matching windows</translation>
     </message>
     <message>
+        <location filename="Oran7UiMessages.h" line="-20"/>
         <source>无法初始化 Windows 窗口采集</source>
         <translation>Could not initialize Windows window capture</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>当前系统不支持窗口采集</source>
         <translation>Window capture is unavailable on this system</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>无法采集此窗口，窗口可能已关闭</source>
         <translation>Could not capture this window. It may have closed.</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>无法创建窗口采集设备</source>
         <translation>Could not create the window capture device</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>无法创建窗口采集会话</source>
         <translation>Could not create the window capture session</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>无法启动窗口采集</source>
         <translation>Could not start window capture</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>采集窗口已关闭</source>
         <translation>The captured window closed</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>窗口采集画面已中断</source>
         <translation>Window capture was interrupted</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>窗口已最小化或隐藏</source>
         <translation>The window is minimized or hidden</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>等待窗口画面</source>
         <translation>Waiting for a window frame</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>无法更新窗口采集尺寸</source>
         <translation>Could not update the window capture size</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>无法读取窗口采集画面</source>
         <translation>Could not read the window capture frame</translation>
     </message>
     <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-183"/>
         <source>无法添加该采集源</source>
         <translation>Could not add this capture source</translation>
     </message>
     <message>
+        <location line="+1269"/>
         <source>（隐藏）</source>
         <translation> (hidden)</translation>
     </message>
     <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingPreview.qml" line="+725"/>
         <source>已在最上层</source>
         <translation>Already at the front</translation>
     </message>
     <message>
+        <location line="+0"/>
         <source>已在最下层</source>
         <translation>Already at the back</translation>
     </message>
     <message>
+        <location line="-18"/>
         <source>裁剪</source>
         <translation>Crop</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>逆时针旋转</source>
         <translation>Rotate counterclockwise</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>镜像翻转</source>
         <translation>Flip horizontally</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>适配</source>
         <translation>Fit</translation>
     </message>
     <message>
+        <location line="+3"/>
         <source>置底</source>
         <translation>Send to back</translation>
     </message>
     <message>
+        <location line="+1"/>
         <source>重置</source>
         <translation>Reset</translation>
     </message>
     <message>
+        <location line="-117"/>
         <source>恢复画面</source>
         <translation>Restore source</translation>
     </message>
     <message>
-        <source>只有一层画面，无需调整顺序</source>
-        <translation>Only one source layer</translation>
-    </message>
-    <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-188"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-222"/>
         <source>画面来源</source>
         <translation>Capture source</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingPreview.qml" line="-92"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingPreview.qml" line="-180"/>
         <location line="+6"/>
-        <location line="+19"/>
+        <location line="+1"/>
+        <location line="+29"/>
         <source>画面预览</source>
         <translation>Preview</translation>
     </message>
@@ -1996,23 +2101,25 @@ are synced with your NetEase Music account.</translation>
         <translation>Compact title bar</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingToolbar.qml" line="+226"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingToolbar.qml" line="+245"/>
         <location line="+33"/>
         <source>系统声音</source>
         <translation>System audio</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+326"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+510"/>
         <source>系统视频目录</source>
         <translation>System Videos folder</translation>
     </message>
     <message>
-        <location line="-847"/>
+        <location line="-1843"/>
         <source>约 </source>
         <translation>About </translation>
     </message>
     <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7LyricsStage.qml" line="+18"/>
         <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7LyricsView.qml" line="+2"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7LyricsWorkspace.qml" line="+73"/>
         <source>纯音乐，请欣赏</source>
         <translation>Instrumental — enjoy the music</translation>
     </message>
@@ -2022,12 +2129,14 @@ are synced with your NetEase Music account.</translation>
         <translation>NetEase playback</translation>
     </message>
     <message>
-        <location filename="../src/qml/RightPage/MainStackView/SearchMusicStack.qml" line="+86"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7MusicTerminalStack.qml" line="-6"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7NetEaseMusicStack.qml" line="+25"/>
         <source>网易云音乐</source>
         <translation>NetEase Music</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7NetEaseLoginPopup.qml" line="-156"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7NetEaseLoginPopup.qml" line="-2"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7NetEaseMusicStack.qml" line="+145"/>
         <source>网易云音乐登录</source>
         <translation>Sign in to NetEase Music</translation>
     </message>
@@ -2042,26 +2151,27 @@ are synced with your NetEase Music account.</translation>
         <translation>Network error. Try again.</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7NetEaseLoginPopup.qml" line="+13"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7NetEaseLoginPopup.qml" line="+1"/>
         <source>网页登录 · 无需扫码接口，更稳定</source>
         <translation>Browser sign-in · No QR API required</translation>
     </message>
     <message>
         <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7CaptionBar.qml" line="+15"/>
-        <location filename="Oran7UiMessages.h" line="+1"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingPreview.qml" line="+259"/>
+        <location filename="Oran7UiMessages.h" line="-105"/>
         <source>置顶</source>
         <translation>Always on top</translation>
     </message>
     <message>
         <location filename="../src/qml/Settings/SettingWindows/Oran7MainUiSettingWindow.qml" line="+64"/>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-325"/>
-        <location line="+104"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-438"/>
+        <location line="+130"/>
         <source>背景</source>
         <translation>Background</translation>
     </message>
     <message>
         <location line="-143"/>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+104"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+191"/>
         <source>背景图片</source>
         <translation>Background Image</translation>
     </message>
@@ -2081,21 +2191,30 @@ are synced with your NetEase Music account.</translation>
         <translation>Background Video</translation>
     </message>
     <message>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-24"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-330"/>
+        <location line="+130"/>
+        <location line="+176"/>
         <source>背景颜色</source>
         <translation>Backdrop Color</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+881"/>
+        <location line="-298"/>
+        <location line="+130"/>
+        <source>背景不透明度</source>
+        <translation>Backdrop Opacity</translation>
+    </message>
+    <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+1881"/>
         <source>自动追加后缀，避免覆盖。</source>
         <translation>A suffix is added to prevent overwriting.</translation>
     </message>
     <message>
         <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7EqualizerWindow.qml" line="-171"/>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-280"/>
-        <location line="+158"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-1068"/>
+        <location line="+759"/>
+        <location line="+182"/>
         <location filename="../src/qml/Components/Oran7SettingUiWindowItems/Oran7ColorSelectItem.qml" line="+15"/>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+210"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+378"/>
         <source>自定义</source>
         <translation>Custom</translation>
     </message>
@@ -2105,13 +2224,13 @@ are synced with your NetEase Music account.</translation>
         <translation>Custom size</translation>
     </message>
     <message>
-        <location line="-734"/>
+        <location line="-1729"/>
         <source>自定义码率</source>
         <translation>Custom bitrate</translation>
     </message>
     <message>
-        <location line="+430"/>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7RecordingSettingWindow.qml" line="+45"/>
+        <location line="+1095"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7RecordingSettingWindow.qml" line="+52"/>
         <source>直播工作台</source>
         <translation>Live studio</translation>
     </message>
@@ -2121,7 +2240,12 @@ are synced with your NetEase Music account.</translation>
         <translation>Local FLV</translation>
     </message>
     <message>
-        <location line="+206"/>
+        <location line="+481"/>
+        <source>采集帧率 • FPS • 全局</source>
+        <translation>Capture frame rate • FPS • Global</translation>
+    </message>
+    <message>
+        <location line="+31"/>
         <source>至少 </source>
         <translation>At least </translation>
     </message>
@@ -2141,7 +2265,7 @@ are synced with your NetEase Music account.</translation>
         <translation>Video settings</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+148"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+172"/>
         <source>视频码率</source>
         <translation>Video bitrate</translation>
     </message>
@@ -2166,7 +2290,7 @@ are synced with your NetEase Music account.</translation>
         <translation>Settings accent color</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-130"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-143"/>
         <source>诊断</source>
         <translation>Diagnostics</translation>
     </message>
@@ -2181,7 +2305,7 @@ are synced with your NetEase Music account.</translation>
         <translation>Scan this QR code with the Bilibili app</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7NetEaseLoginPopup.qml" line="+151"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicLoginPopup.qml" line="-29"/>
         <source>请检查网络连接后重试</source>
         <translation>Check your network and try again.</translation>
     </message>
@@ -2192,7 +2316,7 @@ are synced with your NetEase Music account.</translation>
         <translation>please input image path.</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-649"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-1631"/>
         <source>请输入有效码率以估算文件体积</source>
         <translation>Enter a valid bitrate to estimate file size</translation>
     </message>
@@ -2202,17 +2326,18 @@ are synced with your NetEase Music account.</translation>
         <translation>please input video path.</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+596"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+777"/>
+        <location line="+759"/>
         <source>请选择已连接的显示器</source>
         <translation>Select a connected display</translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+98"/>
         <source>调试日志</source>
         <translation>Debug logging</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7PlaylistReorderController.qml" line="+150"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7PlaylistReorderController.qml" line="+180"/>
         <source>超清母带</source>
         <translation>Master quality</translation>
     </message>
@@ -2232,7 +2357,7 @@ are synced with your NetEase Music account.</translation>
         <translation>Output width (both dimensions 0 use original size)</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+69"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+81"/>
         <source>输出尺寸</source>
         <translation>Output size</translation>
     </message>
@@ -2248,28 +2373,29 @@ are synced with your NetEase Music account.</translation>
     </message>
     <message>
         <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7CaptionBar.qml" line="-56"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7LyricsStage.qml" line="+26"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7LyricsWorkspace.qml" line="+34"/>
         <location filename="Oran7UiMessages.h" line="+1"/>
         <source>返回</source>
         <translation>Back</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-293"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-593"/>
         <source>还原设置</source>
         <translation>Restore settings</translation>
     </message>
     <message>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-268"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-381"/>
         <source>进度条颜色序号</source>
         <translation>Progress color index</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7NetEaseLoginPopup.qml" line="-199"/>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7QQMusicLoginPopup.qml" line="-1"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicLoginPopup.qml" line="-176"/>
         <source>退出登录</source>
         <translation>Sign out</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-441"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-1135"/>
         <source>适合游戏与复杂画面，细节余量更多，文件较大</source>
         <translation>More detail for games and complex scenes, with larger files.</translation>
     </message>
@@ -2279,12 +2405,12 @@ are synced with your NetEase Music account.</translation>
         <translation>For high resolution and complex motion; uses more disk space.</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingPreview.qml" line="+75"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7VideoPlayerSettingWindow.qml" line="+46"/>
         <source>适应</source>
         <translation>Fit</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+880"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+1880"/>
         <location line="+1"/>
         <source>选择保存文件夹</source>
         <translation>Choose save folder</translation>
@@ -2295,7 +2421,7 @@ are synced with your NetEase Music account.</translation>
         <translation>Can run alongside local recording. Streaming FPS cannot exceed capture FPS.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>选择录像保存目录</source>
         <translation>Choose recording folder</translation>
     </message>
@@ -2303,11 +2429,6 @@ are synced with your NetEase Music account.</translation>
         <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7FileDialog.qml" line="-1"/>
         <source>选择文件</source>
         <translation>Choose file</translation>
-    </message>
-    <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-359"/>
-        <source>采集帧率 · FPS</source>
-        <translation>Capture rate · FPS</translation>
     </message>
     <message>
         <location filename="Oran7UiMessages.h" line="+2"/>
@@ -2320,27 +2441,22 @@ are synced with your NetEase Music account.</translation>
         <translation>Capture system audio</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-1"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-392"/>
         <source>采集设置</source>
         <translation>Capture settings</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7NetEaseLoginPopup.qml" line="+83"/>
-        <source>重新打开浏览器登录</source>
-        <translation>Reopen browser sign-in</translation>
-    </message>
-    <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-62"/>
+        <location line="-219"/>
         <source>重连预览</source>
         <translation>Reconnect preview</translation>
     </message>
     <message>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+315"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+428"/>
         <source>锁定</source>
         <translation>Locked</translation>
     </message>
     <message>
-        <location line="-455"/>
+        <location line="-609"/>
         <source>音乐列表设置</source>
         <translation>Playlist settings</translation>
     </message>
@@ -2360,30 +2476,35 @@ are synced with your NetEase Music account.</translation>
         <translation>Color Picker</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+214"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+397"/>
         <source>高</source>
         <translation>Height</translation>
     </message>
     <message>
-        <location line="-110"/>
+        <location line="-129"/>
         <source>高级设置</source>
         <translation>Advanced</translation>
     </message>
     <message>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+486"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+640"/>
         <source>鼠标穿透</source>
         <translation>Click through</translation>
     </message>
     <message>
-        <location filename="../src/qml/LeftPage/LeftPage.qml" line="-132"/>
+        <location filename="../src/qml/LeftPage/LeftPage.qml" line="-112"/>
         <source>音乐</source>
         <translation>Music</translation>
     </message>
     <message>
-        <location filename="../src/qml/RightPage/MainStackView/Oran7QQMusicStack.qml" line="-112"/>
-        <location filename="../src/qml/RightPage/MainStackView/SearchMusicStack.qml" line="+88"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7NetEaseMusicStack.qml" line="-100"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7QQMusicStack.qml" line="-47"/>
         <source>我喜欢的音乐</source>
         <translation>Liked songs</translation>
+    </message>
+    <message>
+        <location line="+111"/>
+        <source>喜欢的音乐加载失败，请点击刷新重试</source>
+        <translation>Couldn&apos;t load liked songs. Click Refresh to try again.</translation>
     </message>
     <message>
         <location filename="../src/qml/Settings/SettingWindows/Oran7MainUiSettingWindow.qml" line="-89"/>
@@ -2416,7 +2537,7 @@ are synced with your NetEase Music account.</translation>
         <translation>Capture source unavailable. Refresh the display list and select again.</translation>
     </message>
     <message>
-        <location line="-67"/>
+        <location line="-66"/>
         <source>QQ 音乐喜欢列表加载不完整，请刷新重试</source>
         <translation>QQ Music liked songs did not load completely. Refresh to try again.</translation>
     </message>
@@ -2611,12 +2732,7 @@ are synced with your NetEase Music account.</translation>
         <translation>Click Sign in on the official website, then scan with QQ or WeChat and confirm.</translation>
     </message>
     <message>
-        <location line="+9"/>
-        <source>从 QQ 音乐搜索</source>
-        <translation>Search QQ Music</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+12"/>
         <source>已保存（仅日志开关变化，预览无需重启）</source>
         <translation>Saved. Preview restart is not needed for logging changes.</translation>
     </message>
@@ -2674,6 +2790,11 @@ are synced with your NetEase Music account.</translation>
         <location line="+1"/>
         <source>预览已停止，参数应用已取消</source>
         <translation>Preview stopped; settings application cancelled</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>场景已切换，参数应用已取消</source>
+        <translation>Scene changed; applying capture settings was cancelled</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -2922,6 +3043,16 @@ are synced with your NetEase Music account.</translation>
     </message>
     <message>
         <location line="+1"/>
+        <source>采集恢复后未能启动录制</source>
+        <translation>Could not start recording after capture resumed</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>采集恢复后未能启动推流</source>
+        <translation>Could not start streaming after capture resumed</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>请同时设置推流地址和推流码</source>
         <translation>Set the server URL and stream key together</translation>
     </message>
@@ -3021,7 +3152,7 @@ are synced with your NetEase Music account.</translation>
         <translation>Capture settings cannot change while streaming. Restore the saved capture source settings first.</translation>
     </message>
     <message>
-        <location line="-95"/>
+        <location line="-98"/>
         <source>显示模式变化，已停止录制并保存已有内容，正在恢复预览</source>
         <translation>Display mode changed. Recording stopped and saved; restoring preview.</translation>
     </message>
@@ -3067,7 +3198,7 @@ are synced with your NetEase Music account.</translation>
     </message>
     <message>
         <location filename="../src/qml/Components/Oran7SettingUiWindowItems/Oran7ColorSelectItem.qml" line="+3"/>
-        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-421"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="-571"/>
         <source>鸢尾紫</source>
         <translation>Iris violet</translation>
     </message>
@@ -3126,13 +3257,13 @@ are synced with your NetEase Music account.</translation>
         <translation>Blossom pink</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7StartupSurface.qml" line="+29"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7StartupSurface.qml" line="+43"/>
         <source>退出</source>
         <translation>Exit</translation>
     </message>
     <message>
-        <location line="+61"/>
-        <location filename="Oran7UiMessages.h" line="+40"/>
+        <location line="+85"/>
+        <location filename="Oran7UiMessages.h" line="+41"/>
         <source>界面就绪后自动进入</source>
         <translation>The main window will open when ready</translation>
     </message>
@@ -3148,12 +3279,12 @@ are synced with your NetEase Music account.</translation>
     </message>
     <message>
         <location line="-10"/>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7PlaylistDelegate.qml" line="+689"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7PlaylistDelegate.qml" line="+586"/>
         <source>专辑</source>
         <translation>Album</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7VideoLibraryPage.qml" line="-465"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7VideoLibraryPage.qml" line="-463"/>
         <source>视频空间</source>
         <translation>Video space</translation>
     </message>
@@ -3195,12 +3326,12 @@ are synced with your NetEase Music account.</translation>
     </message>
     <message>
         <location line="+11"/>
-        <location line="+216"/>
+        <location line="+214"/>
         <source>已看完</source>
         <translation>Watched</translation>
     </message>
     <message>
-        <location line="-214"/>
+        <location line="-212"/>
         <source>画面、声音与弹幕，在这里汇合</source>
         <translation>Video, sound and live chat, together</translation>
     </message>
@@ -3230,7 +3361,7 @@ are synced with your NetEase Music account.</translation>
         <translation>Live rooms</translation>
     </message>
     <message>
-        <location line="+173"/>
+        <location line="+171"/>
         <source>主播信息待更新</source>
         <translation>Anchor information pending</translation>
     </message>
@@ -3260,12 +3391,13 @@ are synced with your NetEase Music account.</translation>
         <translation>Status unknown</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="-1196"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7VideoLibraryPage.qml" line="+16"/>
         <source>刷新</source>
         <translation>Refresh</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7VideoLibraryPage.qml" line="+29"/>
         <source>打开本地视频</source>
         <translation>Open local video</translation>
     </message>
@@ -3280,8 +3412,8 @@ are synced with your NetEase Music account.</translation>
         <translation>Play RTMP</translation>
     </message>
     <message>
-        <location line="-473"/>
-        <location line="+406"/>
+        <location line="-471"/>
+        <location line="+404"/>
         <source>进入直播间</source>
         <translation>Enter live room</translation>
     </message>
@@ -3311,58 +3443,37 @@ are synced with your NetEase Music account.</translation>
         <translation>Reconnect</translation>
     </message>
     <message>
-        <location line="-240"/>
+        <location line="-239"/>
         <source>观看记录</source>
         <translation>Watch history</translation>
     </message>
     <message>
-        <location line="+181"/>
+        <location line="+180"/>
         <source>移除</source>
         <translation>Remove</translation>
     </message>
     <message>
-        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7QQMusicLoginPopup.qml" line="-100"/>
-        <location filename="../src/qml/RightPage/MainStackView/Oran7QQMusicStack.qml" line="-22"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7QQMusicLoginPopup.qml" line="+11"/>
         <source>QQ 音乐登录</source>
         <translation>Sign in to QQ Music</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+1"/>
         <source>官方网页扫码登录</source>
         <translation>Scan on the official sign-in page</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>QQ 音乐账号独立管理</source>
-        <translation>Your QQ Music account is managed separately</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>在官方网页中使用手机扫码，确认登录后同步账号与喜欢的音乐。</source>
         <translation>Scan with your phone on the official website, then confirm to sync your account and liked songs.</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>打开 QQ 音乐官方登录页</source>
-        <translation>Open the official QQ Music sign-in page</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>手机扫码并确认登录</source>
-        <translation>Scan with your phone and confirm</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>返回播放器，同步喜欢的音乐</source>
-        <translation>Return to the player and sync liked songs</translation>
-    </message>
-    <message>
-        <location line="+32"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicLoginPopup.qml" line="+136"/>
         <source>登录服务暂未连接</source>
         <translation>Sign-in service is not connected</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7QQMusicLoginPopup.qml" line="-1"/>
         <source>打开网页扫码登录</source>
         <translation>Open website to scan and sign in</translation>
     </message>
@@ -3398,8 +3509,132 @@ are synced with your NetEase Music account.</translation>
         <translation>Keep the current studio appearance</translation>
     </message>
     <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7RecordingWorkspace.qml" line="+682"/>
         <source>Oran7MediaClient 进程占用率</source>
         <translation>Oran7MediaClient process usage</translation>
+    </message>
+    <message>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7VideoPlayerSettingWindow.qml" line="+17"/>
+        <source>弹幕设置</source>
+        <translation>Danmaku settings</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>字体透明度</source>
+        <translation>Text opacity</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>弹幕密度</source>
+        <translation>Danmaku density</translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>高度覆盖</source>
+        <translation>Height coverage</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>字体大小 (px)</source>
+        <translation>Font size (px)</translation>
+    </message>
+    <message>
+        <location line="-94"/>
+        <source>缩放模式：%1</source>
+        <translation>Scale mode: %1</translation>
+    </message>
+    <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7LyricsWorkspace.qml" line="-107"/>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+389"/>
+        <source>封面阵列</source>
+        <translation>Cover wall</translation>
+    </message>
+    <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7CoverWall.qml" line="+1395"/>
+        <source>拖动浏览 · 滚轮平移 · 单击封面聚焦并播放</source>
+        <translation>Drag to browse · Scroll to pan · Click a cover to focus and play</translation>
+    </message>
+    <message>
+        <location filename="../src/qml/Settings/SettingWindows/Oran7MusicPlayerSettingWindow.qml" line="+16"/>
+        <source>播放强调色</source>
+        <translation>Playback accent color</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>暗色遮罩颜色</source>
+        <translation>Dark overlay color</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>遮罩不透明度</source>
+        <translation>Overlay opacity</translation>
+    </message>
+    <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicLoginPopup.qml" line="-148"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7NetEaseMusicStack.qml" line="+1"/>
+        <source>已登录：</source>
+        <translation>Signed in as: </translation>
+    </message>
+    <message>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7NetEaseMusicStack.qml" line="-3"/>
+        <location filename="../src/qml/RightPage/MainStackView/Oran7QQMusicStack.qml" line="+48"/>
+        <source>登录后自动同步云端数据</source>
+        <translation>Sign in to sync your cloud data automatically</translation>
+    </message>
+    <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicPlayControls.qml" line="-47"/>
+        <source>取消钉选</source>
+        <translation>Unpin</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>保持展开</source>
+        <translation>Keep expanded</translation>
+    </message>
+    <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7AuthorBriefItem.qml" line="-86"/>
+        <source>VideoSpace-视频控件支持HDR高位深色彩、4k120fps资源稳定渲染，及BiliBili Live Watching.</source>
+        <translation>VideoSpace supports high-bit-depth HDR, smooth 4K playback at 120 fps, and Bilibili live streams.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>LiveStudio-直播工作台含有高精度控制面板，可录制、同时可直播.</source>
+        <translation>LiveStudio provides precise controls for recording and streaming at the same time.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>MusicTerminal-集成音乐终端，涵盖各大主流云音乐平台，可登录，并且自动云同步.</source>
+        <translation>MusicTerminal brings major cloud music services together with sign-in and automatic cloud sync.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Developed  by Oran柒 ヾ(≧ ▽ ≦)ゝ</source>
+        <translation>Developed by Oran柒 ヾ(≧ ▽ ≦)ゝ</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Oran7MediaCilent of Version is 0.2 ,仍在努力创作中~ o((&gt;ω&lt; ))o</source>
+        <translation>Oran7MediaClient version 0.2 is still in active development~ o((&gt;ω&lt; ))o</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>好喜欢好喜欢好喜欢好喜欢好喜欢好喜欢好喜欢C艹！！！！！！！</source>
+        <translation>I love, love, love, love, love, love, love C++!!!!!!!</translation>
+    </message>
+    <message>
+        <location line="+83"/>
+        <source>⇲Dev by Oran7</source>
+        <translation>⇲Dev by Oran7</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>⫸喜欢专注于C plus plus Dev，Quick前端创作，及AI Infra、FFmpeg、DirectX 11、Godot Engine等技术~</source>
+        <translation>⫸I enjoy working on C++ development, Qt Quick interfaces, AI infrastructure, FFmpeg, DirectX 11, and Godot Engine~</translation>
+    </message>
+    <message>
+        <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7CoverWallCard.qml" line="+210"/>
+        <source>未知歌曲</source>
+        <translation>Unknown track</translation>
     </message>
 </context>
 </TS>

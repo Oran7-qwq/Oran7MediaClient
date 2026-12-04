@@ -6,6 +6,7 @@
 #include <QQuickRenderControl>
 #include <QQuickRenderTarget>
 #include <QSignalSpy>
+#include <QSet>
 #include <QQmlEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -20,6 +21,18 @@ extern "C"
 }
 
 static int checks = 0;
+class Oran7RenderResourceProbe
+{
+  public:
+    static quint64 pipeline(const Oran7HdrCompositor& compositor)
+    {
+        return compositor.m_pipeline ? compositor.m_pipeline->globalResourceId() : 0;
+    }
+    static quint64 copy(const Oran7HdrCompositor& compositor)
+    {
+        return compositor.m_copy ? compositor.m_copy->globalResourceId() : 0;
+    }
+};
 static void check(bool ok, const char* label)
 {
     if (!ok)
@@ -117,16 +130,26 @@ int main(int argc, char** argv)
     std::unique_ptr<QRhiTextureRenderTarget> target;
     std::unique_ptr<QRhiRenderPassDescriptor> descriptor;
     Oran7HdrCompositor compositor;
-    const auto setTarget = [&](QRhiTexture::Format format, bool nativeHdr)
+    const auto setTarget = [&](QRhiTexture::Format format, bool nativeHdr, QSize size = QSize(64, 32),
+                               bool retainCompositor = false)
     {
         window.setRenderTarget({});
-        compositor.release();
+        if (!retainCompositor) compositor.release();
         target.reset();
         descriptor.reset();
         output.reset();
         output.reset(
-            rhi->newTexture(format, QSize(64, 32), 1, QRhiTexture::RenderTarget | QRhiTexture::UsedAsTransferSource));
+            rhi->newTexture(format, size, 1, QRhiTexture::RenderTarget | QRhiTexture::UsedAsTransferSource));
         check(output->create(), "create precision-specific output");
+        if (depth->pixelSize() != size)
+        {
+            depth->setPixelSize(size);
+            check(depth->create(), "resize depth-stencil attachment");
+        }
+        window.setGeometry(0, 0, size.width(), size.height());
+        window.contentItem()->setSize(size);
+        item->setSize(size);
+        item->setContentRect(QRectF(QPointF(), size));
         QRhiTextureRenderTargetDescription d{QRhiColorAttachment(output.get())};
         d.setDepthStencilBuffer(depth.get());
         target.reset(rhi->newTextureRenderTarget(d));
@@ -157,7 +180,7 @@ int main(int argc, char** argv)
         control.commandBuffer()->resourceUpdate(updates);
         control.endFrame();
         rhi->finish();
-        check(result.pixelSize == QSize(64, 32) && !result.data.isEmpty(), "read actual rendered pixels");
+        check(result.pixelSize == output->pixelSize() && !result.data.isEmpty(), "read actual rendered pixels");
         QCoreApplication::processEvents();
         return result.data;
     };
@@ -272,6 +295,48 @@ int main(int argc, char** argv)
     check(std::abs(value[0] - 0.1079) < 0.005 && std::abs(value[3] - 0.5) < 0.005,
           "SDR gamma and premultiplied alpha remain correct on HDR window");
     item->setOpacity(1);
+    QSet<quint64> resizePipelines, resizeCopies;
+    QElapsedTimer resizeClock;
+    resizeClock.start();
+    for (int n = 0; n < 24; ++n)
+    {
+        const QSize size(129 + n, 65 + n);
+        setTarget(QRhiTexture::RGBA16F, true, size, true);
+        item->submitFrame(rgb10(pqCode(1000), pqCode(1000), pqCode(1000)));
+        const auto data = render(true, n % 2);
+        const auto* p = reinterpret_cast<const qfloat16*>(data.constData()) +
+                        ((size.height() - 1) * size.width() + size.width() - 1) * 4;
+        check(float(p[0]) > 12.0f && float(p[0]) < 13.0f,
+              "HDR resize preserves right-bottom pixels in both copy paths");
+        resizePipelines.insert(Oran7RenderResourceProbe::pipeline(compositor));
+        resizeCopies.insert(Oran7RenderResourceProbe::copy(compositor));
+    }
+    std::fprintf(stderr, "HDR_RESIZE_RESOURCES: pipelines=%d copies=%d elapsed_ms=%lld\n",
+                 int(resizePipelines.size()), int(resizeCopies.size()), resizeClock.elapsed());
+    check(resizePipelines.size() == 1 && !resizePipelines.contains(0), "HDR resizing keeps the compatible pipeline");
+    check(resizeCopies.size() == 1 && !resizeCopies.contains(0), "nearby HDR sizes share one capacity allocation");
+    const auto pipelineBeforeGrowth = Oran7RenderResourceProbe::pipeline(compositor);
+    const auto copyBeforeGrowth = Oran7RenderResourceProbe::copy(compositor);
+    setTarget(QRhiTexture::RGBA16F, true, QSize(513, 257), true);
+    auto dataAfterGrowth = render(true, true);
+    check(Oran7RenderResourceProbe::pipeline(compositor) == pipelineBeforeGrowth &&
+              Oran7RenderResourceProbe::copy(compositor) != copyBeforeGrowth,
+          "capacity growth reallocates the texture while retaining the HDR pipeline");
+    const auto* grownEdge = reinterpret_cast<const qfloat16*>(dataAfterGrowth.constData()) + (513 * 257 - 1) * 4;
+    check(float(grownEdge[0]) > 12.0f && float(grownEdge[0]) < 13.0f,
+          "newly allocated capacity renders the expanded bottom-right corner");
+    const auto largeCopy = Oran7RenderResourceProbe::copy(compositor);
+    setTarget(QRhiTexture::RGBA16F, true, QSize(64, 32), true);
+    render(true);
+    check(Oran7RenderResourceProbe::pipeline(compositor) == pipelineBeforeGrowth &&
+              Oran7RenderResourceProbe::copy(compositor) != largeCopy,
+          "large shrink releases excess texture capacity without rebuilding the pipeline");
+    const auto smallCopy = Oran7RenderResourceProbe::copy(compositor);
+    render(true, true);
+    render(true);
+    check(Oran7RenderResourceProbe::copy(compositor) == smallCopy,
+          "small windows do not repeatedly reallocate the minimum capacity");
+    setTarget(QRhiTexture::RGBA16F, true);
     item->renderBlackFrame();
     value = pixel(render(true));
     check(value[0] < 0.001 && value[1] < 0.001 && value[2] < 0.001, "stop clears HDR highlights");

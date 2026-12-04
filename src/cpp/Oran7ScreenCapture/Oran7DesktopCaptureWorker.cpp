@@ -5,6 +5,7 @@
 #include <QThread>
 #include <wrl/client.h>
 #include <dxgi1_2.h>
+#include <optional>
 extern "C"
 {
 #include <libavutil/hwcontext_d3d11va.h>
@@ -117,6 +118,16 @@ int Oran7DesktopCaptureWorker::findDesktopAdapterIndex()
     return -1; // 未找到，回退到默认
 }
 
+bool Oran7DesktopCaptureWorker::allocateGraph()
+{
+    m_graph.reset(avfilter_graph_alloc());
+    if (!m_graph)
+        return false;
+    // DDA 源直接输出硬件帧，buffersink 不做切片处理；禁用按 CPU 核数创建的空闲线程池。
+    m_graph->nb_threads = 1;
+    return true;
+}
+
 QString Oran7DesktopCaptureWorker::initGraph()
 {
     int ret = 0;
@@ -175,13 +186,19 @@ QString Oran7DesktopCaptureWorker::initGraph()
     auto* captureDevice = d3d11->device;
     if (!captureDevice)
         return "capture d3d11 device is null";
+    if (const int requested = m_control->desktopFps.load(); requested > 0)
+        m_fps = requested;
     m_converter = std::make_unique<Oran7CaptureFrameConverter>(captureDevice, m_fps);
     if (!m_sceneFrames)
         m_outputRouter = std::make_unique<Oran7CaptureOutputRouter>(captureDevice, m_recordingFeed);
 
-    // 2) Build filter graph: ddagrab -> buffersink（去掉 fps filter，源头直接设置帧率）
-    m_graph.reset(avfilter_graph_alloc());
-    if (!m_graph)
+    return configureGraph();
+}
+
+QString Oran7DesktopCaptureWorker::configureGraph()
+{
+    // ddagrab -> buffersink，源头直接设置帧率。
+    if (!allocateGraph())
         return "avfilter_graph_alloc failed.";
 
     const AVFilter* f_src = avfilter_get_by_name("ddagrab");
@@ -197,7 +214,7 @@ QString Oran7DesktopCaptureWorker::initGraph()
              m_outputIndex, m_drawMouse ? 1 : 0, m_fps > 0 ? m_fps : 60);
     INFO_LOG << "[CaptureDiag] ddagrab args: " << srcArgs;
 
-    ret = avfilter_graph_create_filter(&m_src, f_src, "src", srcArgs, nullptr, m_graph.get());
+    int ret = avfilter_graph_create_filter(&m_src, f_src, "src", srcArgs, nullptr, m_graph.get());
     if (ret < 0)
         return "create ddagrab failed: " + ffErrStr(ret);
     INFO_LOG << "[CaptureDiag] ddagrab filter created, output_idx=" << m_outputIndex;
@@ -223,18 +240,21 @@ QString Oran7DesktopCaptureWorker::initGraph()
         if (ret < 0)
         {
             WARNING_LOG << "[CaptureDiag] --- avfilter_graph_config FAILED ret=" << ret << " ---";
+            if (ret == AVERROR(EINVAL))
+                return QStringLiteral("无法启动显示器复制（输出 %1，DXGI 参数无效）").arg(m_outputIndex);
             return "avfilter_graph_config failed: " + ffErrStr(ret);
         }
         INFO_LOG << "[CaptureDiag] --- avfilter_graph_config OK ---";
     }
+    m_graphConfigured = true;
 
     return {};
 }
 
 void Oran7DesktopCaptureWorker::grabLoop()
 {
-    Oran7CaptureTimerPeriod timerPeriod(m_fps > 60);
-    INFO_LOG << "[CaptureDiag] requested_fps=" << m_fps << " timer_1ms=" << timerPeriod.active();
+    std::optional<Oran7CaptureTimerPeriod> timerPeriod(std::in_place, m_fps > 60);
+    INFO_LOG << "[CaptureDiag] requested_fps=" << m_fps << " timer_1ms=" << timerPeriod->active();
     QElapsedTimer performance;
     performance.start();
     qint64 rawFrames = 0, submittedFrames = 0, previewNs = 0, conversionNs = 0, conversions = 0;
@@ -258,17 +278,25 @@ void Oran7DesktopCaptureWorker::grabLoop()
 
     while (!m_control->stopRequested.load())
     {
-        // 主动请求上游产一帧（驱动 ddagrab）
-        int r = avfilter_graph_request_oldest(m_graph.get());
-        // INFO_LOG << "After avfilter_graph_request_oldest, ret=" << r;
-        // INFO_LOG<<"avfilter_graph_request_oldest of ret:"<<r;
-        if (r < 0 && r != AVERROR(EAGAIN))
+        if (const int requested = m_control->desktopFps.load(); requested > 0 && requested != m_fps)
         {
-            reportCaptureError("request_oldest failed", r);
-            return;
+            // 先释放该输出的旧复制会话，再用相同设备打开新帧率；录制和推流保留原订阅。
+            resetGraph();
+            const bool useHighResolutionTimer = requested > 60;
+            if (useHighResolutionTimer != (m_fps > 60))
+                timerPeriod.emplace(useHighResolutionTimer);
+            m_fps = requested;
+            m_debugLastPts = AV_NOPTS_VALUE;
+            const auto error = configureGraph();
+            if (!error.isEmpty())
+            {
+                if (!m_control->stopRequested.load())
+                    emit captureInvalidated(error);
+                return;
+            }
         }
-
-        // 从 sink 非阻塞取出“已经到达”的帧（可能一次取多帧）
+        // 首次读取直接拉到本地 RAII 帧，不经 request_oldest 的 PEEK 缓存。
+        // 后续只排空已到达的帧；ddagrab 仍负责原有的源帧率和重复帧节奏。
         Oran7CaptureFrameConverter::Frame frame(av_frame_alloc());
         AVFrame* f = frame.get(); // 借用；循环取消/错误返回均由 frame 释放。
         if (!f)
@@ -276,16 +304,16 @@ void Oran7DesktopCaptureWorker::grabLoop()
             emit errorOccurred("av_frame_alloc failed");
             return;
         }
+        int readFlags = 0;
         while (!m_control->stopRequested.load())
         {
             av_frame_unref(f); // unref old frame
 
-            int ret = av_buffersink_get_frame_flags(m_sink, f, AV_BUFFERSINK_FLAG_NO_REQUEST);
-            // INFO_LOG<<"RUN av_buffersink_get_frame_flags of RET:"<<ret;
+            int ret = av_buffersink_get_frame_flags(m_sink, f, readFlags);
+            readFlags = AV_BUFFERSINK_FLAG_NO_REQUEST;
             if (ret == AVERROR(EAGAIN))
             {
-                // INFO_LOG<<"av_buffersink_get_frame_flags(m_sink, f, AV_BUFFERSINK_FLAG_NO_REQUEST) of RET:EAGAIN.";
-                break; // 本轮没有帧可取，回到上面继续 request
+                break; // 本轮没有帧可取，下一轮再由 sink 拉取上游。
             }
             if (ret < 0)
             {
@@ -386,6 +414,24 @@ void Oran7DesktopCaptureWorker::grabLoop()
     INFO_LOG << "Oran7ScreenCapture grabLopp thread leave.";
 }
 
+void Oran7DesktopCaptureWorker::resetGraph()
+{
+    if (m_graphConfigured)
+    {
+        // request_oldest 会用 PEEK 预取。若停止发生在预取后、正式消费前，
+        // FFmpeg 6.0 的 buffersink 没有 uninit 来归还 peeked_frame，图销毁也会漏掉它。
+        // 只取已到达的帧，不请求上游、不触发新的桌面采集；在采集线程中解除帧池→设备引用。
+        Oran7CaptureFrameConverter::Frame pending(av_frame_alloc());
+        if (pending)
+            while (av_buffersink_get_frame_flags(m_sink, pending.get(), AV_BUFFERSINK_FLAG_NO_REQUEST) >= 0)
+                av_frame_unref(pending.get());
+    }
+    m_graph.reset();
+    m_graphConfigured = false;
+    m_src = nullptr;
+    m_sink = nullptr;
+}
+
 void Oran7DesktopCaptureWorker::cleanup()
 {
     if (m_sceneFrames)
@@ -397,8 +443,22 @@ void Oran7DesktopCaptureWorker::cleanup()
     m_debugLastPts = AV_NOPTS_VALUE;
     m_rawCount = 0;
     m_rawT0 = 0;
-    m_graph.reset();
-    m_src = nullptr;
-    m_sink = nullptr;
+    resetGraph();
+    if (m_hwdev)
+    {
+        auto* hw = reinterpret_cast<AVHWDeviceContext*>(m_hwdev->data);
+        auto* d3d = reinterpret_cast<AVD3D11VADeviceContext*>(hw->hwctx);
+        // 此设备仅属于本次采集。图销毁后解除 DDA 留在立即上下文中的资源绑定，
+        // 再提交延迟销毁；不清理 Qt 或其它采集会话的共享渲染上下文。
+        if (d3d->device_context)
+        {
+            if (d3d->lock)
+                d3d->lock(d3d->lock_ctx);
+            d3d->device_context->ClearState();
+            d3d->device_context->Flush();
+            if (d3d->unlock)
+                d3d->unlock(d3d->lock_ctx);
+        }
+    }
     m_hwdev.reset();
 }

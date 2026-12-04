@@ -12,7 +12,37 @@ Item {
     required property var view
     required property var listView
     required property var divider
-    property alias cursorShape: dragController.cursorShape
+    readonly property alias cursorMouseArea: cursorArea
+    property var cursorOwner: null
+
+    function canSetCursor(handler) {
+        if (view.dragActive)
+            return false
+        if (handler.hovered) {
+            cursorOwner = handler
+            return true
+        }
+        if (cursorOwner !== handler)
+            return false
+        cursorOwner = null
+        return true
+    }
+
+    function setButtonCursor(handler, hoverShape) {
+        if (canSetCursor(handler)){
+            cursorArea.cursorShape = handler.hovered
+                ? (hoverShape === undefined ? Qt.PointingHandCursor : hoverShape)
+                : Qt.ArrowCursor
+        }
+    }
+
+    Connections {
+        target: view
+        function onDragActiveChanged() {
+            reorderController.cursorOwner = null
+            cursorArea.cursorShape = view.dragActive ? Qt.ClosedHandCursor : Qt.ArrowCursor
+        }
+    }
     // ===== 拖拽提示线 =====  // 插入位置提示线组件 , 以every item 的Top为标准-->
     Rectangle {
         id: insertLine
@@ -261,8 +291,8 @@ Item {
     }
 
     // 用 ListView.indexAt() 取真实索引，不手算
-    function listLocalPosToIndex(localX, localY) {
-        clampContentY();
+    function listLocalPosToIndex(localX, localY, clamp) {
+        if (clamp) clampContentY();
 
         // ListView.indexAt() 使用 content 坐标
         var contentX = localX;
@@ -277,11 +307,11 @@ Item {
     }
 
     // 判断 (localX, localY) 是否命中拖拽手柄，返回索引或 -1
-    function dragHandleIndexAt(localX, localY) {
+    function dragHandleIndexAt(localX, localY, clamp = true) {
         if (localX < 0 || localX >= listView.width || localY < 0 || localY >= listView.height)
             return -1;
 
-        var index = listLocalPosToIndex(localX, localY);
+        var index = listLocalPosToIndex(localX, localY, clamp);
         if (index < 0)
             return -1;
         var item = listView.itemAtIndex(index);
@@ -631,13 +661,10 @@ Item {
         }
         view.reorderCompleted(itemsPath)
 
-        // 强制触发可视区域所有项的 fadeIn 动画
+        // 排序后由已就绪的可见委托播放淡入。
         listView.forceLayout();
-        for (var vi = 0; vi < listCount; vi++) {
-            var visibleItem = listView.itemAtIndex(vi);
-            if (visibleItem)
-                visibleItem.animateIn();
-        }
+        for (const row of listView.contentItem.children)
+            if (listView.rowIntersectsViewport(row)) row.reveal(true);
     }
 
 
@@ -648,6 +675,7 @@ Item {
         z: listView.z + 20
 
         enabled: view.isMultiSelected && view.allowDragReorder && !view.searchActive
+        // 捕获层只接收按下和拖动，悬停始终由列表视口检测。
         hoverEnabled: false
         preventStealing: true
         acceptedButtons: Qt.LeftButton
@@ -693,6 +721,19 @@ Item {
         onCanceled: {
             pressedOnDragHandle = false;
             reorderController.endDrag(false);
+        }
+    }
+
+    MouseArea {
+        id: cursorArea
+        objectName: "playlistCursorArea"
+        anchors.fill: parent
+        z: dragController.z + 1
+        acceptedButtons: Qt.NoButton
+        Component.onCompleted: {
+            // Qt 6.7 会忽略将默认箭头再次赋给尚未设置光标的 MouseArea。
+            cursorShape = Qt.PointingHandCursor
+            cursorShape = Qt.ArrowCursor
         }
     }
 }

@@ -2,6 +2,7 @@
 
 #include "Oran7CaptureComposition.h"
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <iterator>
 #include <map>
@@ -42,17 +43,42 @@ class Oran7SceneFrameMailbox
     bool m_closed = false;
 };
 
-// 同一显示器只采集一次。预览消费者持有独立帧头，共用纹理租约。
+// 同一显示器只采集一次，帧率较低的消费者沿用上一帧。
+class Oran7CaptureFramePacer
+{
+  public:
+    bool take(int fps, int64_t nowUs)
+    {
+        if (fps <= 0)
+            return true;
+        if (m_nextUs && nowUs + 1000 < m_nextUs)
+            return false;
+        const auto period = (1000000 + fps / 2) / fps;
+        m_nextUs = m_nextUs && nowUs - m_nextUs < period ? m_nextUs + period : nowUs + period;
+        return true;
+    }
+
+  private:
+    int64_t m_nextUs = 0;
+};
+
+// 预览消费者持有独立帧头，共用纹理租约。
 class Oran7CapturePreviewFanout
 {
   public:
     using Consumer = std::function<void(AVFrame*)>;
 
-    void setConsumer(int layerId, Consumer submit)
+    void setConsumer(int layerId, Consumer submit, int fps = 0)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         if (submit)
-            m_consumers[layerId] = std::move(submit);
+        {
+            auto& entry = m_consumers[layerId];
+            if (entry.fps != fps)
+                entry.pacer = {};
+            entry.submit = std::move(submit);
+            entry.fps = fps;
+        }
         else
             m_consumers.erase(layerId);
     }
@@ -61,22 +87,33 @@ class Oran7CapturePreviewFanout
         if (!frame)
             return;
         std::lock_guard<std::mutex> lock(m_mutex);
+        const auto nowUs = std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
         for (auto it = m_consumers.begin(); it != m_consumers.end(); ++it)
         {
+            auto& consumer = it->second;
+            if (!consumer.pacer.take(consumer.fps, nowUs))
+                continue;
             if (std::next(it) == m_consumers.end())
             {
-                it->second(frame);
+                consumer.submit(frame);
                 return;
             }
             if (auto* copy = av_frame_clone(frame))
-                it->second(copy);
+                consumer.submit(copy);
         }
         av_frame_free(&frame);
     }
 
   private:
     std::mutex m_mutex;
-    std::map<int, Consumer> m_consumers;
+    struct Oran7PreviewConsumer
+    {
+        Consumer submit;
+        int fps = 0;
+        Oran7CaptureFramePacer pacer;
+    };
+    std::map<int, Oran7PreviewConsumer> m_consumers;
 };
 
 class Oran7CaptureScene
@@ -88,6 +125,8 @@ class Oran7CaptureScene
         std::shared_ptr<Oran7SceneFrameMailbox> frames;
         bool primary = false;
         bool image = false; // 静态图像邮箱保存预乘 Alpha 的 BGRA。
+        int id = 0;
+        int fps = 0; // 共享桌面源上的单层采样率，0 表示不额外限帧。
     };
     void setLayers(std::vector<Layer> layers)
     {

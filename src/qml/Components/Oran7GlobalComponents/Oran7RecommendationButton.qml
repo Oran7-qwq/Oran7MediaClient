@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Shapes as Shapes
 
 Button {
     id: control
@@ -7,7 +8,7 @@ Button {
     property int mode: 0
     property color ink: "#fef2e8"
     property color accent: "#ff9c6e"
-    property color surface: "#242936"
+    property color surface: "#202735"
     readonly property var modes: [0, 3, 4, 5, 6]
     readonly property var titles: [qsTranslate("Oran7Ui", "关闭推荐"), qsTranslate("Oran7Ui", "心动模式"),
         qsTranslate("Oran7Ui", "私人漫游"), qsTranslate("Oran7Ui", "熟悉模式"), qsTranslate("Oran7Ui", "探索模式")]
@@ -17,48 +18,64 @@ Button {
         qsTranslate("Oran7Ui", "偏向熟悉的音乐，重温合口味的旋律"),
         qsTranslate("Oran7Ui", "探索更多音乐，不保证全部为未听歌曲")]
     objectName: "recommendationButton"
-    implicitWidth: 104
-    implicitHeight: 32
+    readonly property bool popupOpen: menu.visible
+    implicitWidth: 44
+    implicitHeight: 44
+    padding: 0
     hoverEnabled: true
     text: mode >= 3 ? titles[modes.indexOf(mode)] : qsTranslate("Oran7Ui", "网易云推荐")
     onClicked: menu.open()
     onVisibleChanged: if (!visible) menu.close()
     background: Rectangle {
-        radius: 8
-        color: Qt.alpha(control.accent, control.mode >= 3 ? 0.22 : control.hovered ? 0.12 : 0.05)
-        border.width: 1
-        border.color: Qt.alpha(control.accent, control.mode >= 3 ? 0.65 : 0.25)
+        radius: 7
+        color: Qt.alpha(control.accent, control.mode >= 3 || control.popupOpen
+            ? 0.26 : control.hovered || control.visualFocus ? 0.13 : 0)
         Behavior on color { ColorAnimation { duration: 160 } }
     }
-    contentItem: Text {
-        text: control.text; rightPadding: 10; color: control.mode >= 3 ? control.accent : control.ink
-        font.pixelSize: 12; font.bold: control.mode >= 3
-        verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter
-    }
-    Item {
-        anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
-        width: 8; height: 6; rotation: menu.visible ? 180 : 0
-        Behavior on rotation { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-        Rectangle { x: 0; y: 2; width: 5; height: 1.5; radius: 0.75; rotation: -45; color: control.ink }
-        Rectangle { x: 3; y: 2; width: 5; height: 1.5; radius: 0.75; rotation: 45; color: control.ink }
+    contentItem: Item {
+        readonly property color glyphColor: control.mode >= 3 || control.popupOpen || control.hovered
+            ? control.accent : control.ink
+        Rectangle {
+            anchors.centerIn: parent
+            width: 20; height: 20; radius: width / 2
+            color: "transparent"
+            border.width: 1.5
+            border.color: parent.glyphColor
+            antialiasing: true
+        }
+        Shapes.Shape {
+            anchors.centerIn: parent
+            width: 22; height: 22
+            preferredRendererType: Shapes.Shape.CurveRenderer
+            Shapes.ShapePath {
+                fillColor: control.contentItem.glyphColor
+                strokeColor: "transparent"
+                startX: 16.5; startY: 5.5
+                PathLine { x: 13.5; y: 13.5 }
+                PathLine { x: 5.5; y: 16.5 }
+                PathLine { x: 8.5; y: 8.5 }
+                PathLine { x: 16.5; y: 5.5 }
+            }
+        }
     }
     ToolTip.visible: hovered && !menu.visible
+    ToolTip.delay: 500
     ToolTip.text: queue && queue.recommendationError ? qsTranslate("Oran7Ui", queue.recommendationError) : control.text
     Popup {
         id: menu
         objectName: "recommendationPopup"
         parent: Overlay.overlay
-        width: Math.min(326, parent ? parent.width - 16 : 326)
-        height: Math.min(402, parent ? parent.height - 16 : 402)
-        x: parent ? Math.max(8, Math.min(control.mapToItem(parent, 0, 0).x, parent.width - width - 8)) : 0
-        y: parent ? Math.max(8, control.mapToItem(parent, 0, 0).y - height - 8) : 0
+        width: Math.min(326, parent ? parent.width - 32 : 326)
+        height: Math.min(402, parent ? parent.height - 32 : 402)
+        x: parent ? Math.max(16, Math.min(control.mapToItem(parent, 0, 0).x, parent.width - width - 16)) : 0
+        y: parent ? Math.max(16, Math.min(control.mapToItem(parent, 0, 0).y - height - 8, parent.height - height - 16)) : 0
         padding: 10
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         transformOrigin: Item.Bottom
-        background: Rectangle {
-            radius: 12; color: control.surface
-            border.width: 1; border.color: Qt.alpha(control.ink, 0.18)
+        background: Oran7RecommendationSurface {
+            surfaceColor: control.surface
+            sourceTrackingPosition: Qt.point(menu.x, menu.y)
         }
         contentItem: Column {
             spacing: 8
@@ -101,7 +118,7 @@ Button {
                 text: !control.queue ? "" : control.queue.recommendationError
                     ? qsTranslate("Oran7Ui", control.queue.recommendationError)
                     : control.queue.recommendationBusy ? qsTranslate("Oran7Ui", "正在加载推荐…")
-                    : qsTranslate("Oran7Ui", "点击模式开始推荐，可在推荐队列中选歌")
+                    : qsTranslate("Oran7Ui", "点击模式开始推荐，可在推荐列表中选歌")
                 color: Qt.alpha(control.ink, 0.7); font.pixelSize: 11
             }
         }

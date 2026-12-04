@@ -38,7 +38,11 @@ class Oran7DesktopCaptureWorker : public QObject
     void firstFrameReady();
 
   private:
+    friend struct Oran7CaptureWorkerProbe;
+    bool allocateGraph();
     QString initGraph();
+    QString configureGraph();
+    void resetGraph();
     static int findDesktopAdapterIndex();
     void grabLoop();
     void cleanup();
@@ -58,6 +62,7 @@ class Oran7DesktopCaptureWorker : public QObject
         void operator()(AVBufferRef* buffer) const { av_buffer_unref(&buffer); }
     };
     std::unique_ptr<AVFilterGraph, Oran7GraphDeleter> m_graph;
+    bool m_graphConfigured = false;
     AVFilterContext* m_src = nullptr;
     AVFilterContext* m_sink = nullptr;
     std::unique_ptr<AVBufferRef, Oran7BufferDeleter> m_hwdev;

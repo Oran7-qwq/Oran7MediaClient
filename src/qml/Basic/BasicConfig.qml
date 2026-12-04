@@ -11,36 +11,14 @@ Item {
     //use in TopLeftBar
     property real gradientPosition2: 1.0
 
-    //use in TopMiddleMenuBar.qml for LoginPopup open
+    // 打开网易云登录浮层和推荐队列抽屉。
     signal openNeteaseLoginPopup
-    // 自动重新登录挂起标记：Cookie 失效时置 true 并跳搜索页打开登录弹窗；
-    // 若搜索页尚未实例化（首次跳转），由 SearchMusicStack.Component.onCompleted 消费后清 false
-    property bool pendingNeteaseLoginPopup: false
+    signal openMusicRecommendations
     // 主页面账号浮层的借用句柄，ESC 优先关闭浮层，避免同时打开下拉设置。
     property var activeMusicAccountPopup: null
 
     //use for BilibiliLoginPopup open
     signal openBilibiliLoginPopup
-
-    //use in LeftPage clear element Rectangle backgroundColor
-    signal clearElementBackgroundColorInLeftPage
-    //use in LeftPage focusCurrent_SelectedMenuModel
-    signal focusCurrent_SelectedMenuModel(var pageName)
-
-    //use in RightPage.qml mainStackView for push SuggestStack into ----at LeftPage
-    signal pushVideoPlayerStackInto_RightPageMainStackView
-    //use in RightPage.qml mainStackView for push MyFavoriteMusicStack into ----at LeftPage
-    signal pushSearchMusicStackInto_RightPageMainStackView
-    signal pushQQMusicStackInto_RightPageMainStackView
-    //use in RightPage.qml mainStackView for push LocakMusicStack into ----at LeftPage
-    signal pushLocalMusicStackInto_RightPageMainStackView
-    //use in RightPage.qml mainStackView for push screenCaptureStack into ----at LeftPage
-    signal pushScreenCaptureStackInto_RightPageMainStackView
-
-
-
-    //use in localMusicStack of MainStackView for trigger addly amination
-    signal triggerLoad_localMusicList_Aniamtion(var index)
 
     //use in deal with global mouse clicked and cancel some control "FOCUS"
     signal clickedOutside
@@ -59,6 +37,8 @@ Item {
 
     // 主窗口引用
     property var mainWindow: null
+    // 主GUI顶部拖拽区域，点击穿透宽度（从最左往右）
+    property int __GUITOP__TUNNEL__WIDTH__: 260
 
     // 主窗口背景的共享渲染源（视频/静态图一体的 mainWindowBackground Item）
     // 由 main.qml 赋值，供开发者头像窗口、歌词窗口等复用同一份动态背景，
@@ -67,7 +47,6 @@ Item {
 
     // 用于标志用户是否处于登录状态
     property bool isLogin: false
-
     // 播放按钮的只读兼容状态，包含打开意图；实际播放状态见 Client.playback.playing。
     readonly property bool isPlaying: Client.playback.active
     //当前播放由哪个列表发起（"search"=搜索结果列表, "local"=本地音乐页列表），
@@ -76,8 +55,6 @@ Item {
     // 0=顺序，1=单曲，2=随机；3=心动，4=私人漫游，5=熟悉，6=探索（推荐菜单独立控制）。
     readonly property int playMode: Client.playback.mode
     // 修改模式统一调用 Client.setPlayMode()。
-    // SearchMusicStack 是否处于聚焦(当前显示)状态：仅聚焦时模式轮转才允许切入网易云漫游(3)
-    property bool searchMusicStackActive: false
     // 按播放模式计算自动切歌目标索引（direction：1=下一首，-1=上一首）
     // 顺序：±1；单曲循环：重播当前；随机：随机选一首且不等于当前（count>1 时）
 
@@ -124,29 +101,6 @@ Item {
     //是否开启颜色循环动画
     property bool runningInfinitePropertyAnimation: true
 
-    //-------------------MainStackView页面工厂
-    readonly property int videoPlayerPage: 0
-    readonly property int localMusicPage: 1
-    readonly property int searchMusicPage: 2
-    readonly property int screenCapturePage: 3
-    readonly property int qqMusicPage: 4
-
-    function getUrl(pageType) {
-        switch (pageType) {
-        case root.videoPlayerPage:
-            return "qrc:/src/qml/RightPage/MainStackView/VideoPlayerStack.qml";
-        case root.searchMusicPage:
-            return "qrc:/src/qml/RightPage/MainStackView/SearchMusicStack.qml";
-        case root.qqMusicPage:
-            return "qrc:/src/qml/RightPage/MainStackView/Oran7QQMusicStack.qml";
-        case root.localMusicPage:
-            return "qrc:/src/qml/RightPage/MainStackView/LocalMusicStack.qml";
-        case root.screenCapturePage:
-            return "qrc:/src/qml/RightPage/MainStackView/ScreenCaptureStack.qml";
-        default:
-            return "";
-        }
-    }
     /*-------------------Global ListModels------------------------*/
     /*myIntegratedMusicListModel*/
     // 实例由 Client 持有，页面只读借用。
@@ -170,7 +124,7 @@ Item {
     Connections {
         target: Client.musicQueue
         function onMusicActivated() { root.globalPlayingFocus = root.globalPlayer_MusicPlayerIndex; }
-        function onRecommendationActivated() { root.pushSearchMusicStackInto_RightPageMainStackView(); }
+        function onRecommendationActivated() { root.openMusicRecommendations(); }
     }
     // 模型和身份索引由 C++ 持有；保留界面调用入口，避免在 QML 重复保存数据。
     function isIntegrated(songId, url, filepath) {

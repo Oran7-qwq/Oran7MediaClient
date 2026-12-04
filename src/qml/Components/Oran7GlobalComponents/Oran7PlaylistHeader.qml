@@ -13,6 +13,63 @@ Item {
     required property var reorderController
     property alias currentPageIndex: titleRepeater.focIndex
     height: titleFlow.height
+
+    // 放在 Flow 外，避免下划线的宽度变化挤动页签。
+    Rectangle {
+        id: underline
+        objectName: "playlistHeaderUnderline"
+
+        property Item targetLabel: null
+        property real progress: 1
+        property real startLeft: 0
+        property real startRight: 0
+        property bool movingRight: true
+        readonly property real targetCenter: targetLabel ? titleFlow.x + targetLabel.x + targetLabel.width / 2 : 0
+        readonly property real targetWidth: targetLabel ? Math.min(targetLabel.width, Math.max(12, targetLabel.width - 24)) : 0
+        readonly property real leadingProgress: 1 - Math.pow(1 - progress, 3)
+        readonly property real trailingProgress: progress * progress * (3 - 2 * progress)
+        readonly property real leftEdge: startLeft + (targetCenter - targetWidth / 2 - startLeft)
+            * (movingRight ? trailingProgress : leadingProgress)
+        readonly property real rightEdge: startRight + (targetCenter + targetWidth / 2 - startRight)
+            * (movingRight ? leadingProgress : trailingProgress)
+
+        visible: targetLabel !== null
+        x: leftEdge
+        y: targetLabel ? titleFlow.y + targetLabel.y + targetLabel.height + 3 : 0
+        width: Math.max(0, rightEdge - leftEdge)
+        height: 3
+        radius: height / 2
+        color: Oran7Theme.Oran7MusicPlaylistView["colorPrimaryBase-7"]
+
+        function follow(label, animate) {
+            const slide = animate && label && targetLabel && visible && label.y === targetLabel.y
+            // 连续切换时从屏幕上的两端继续移动。
+            const previousLeft = leftEdge
+            const previousRight = rightEdge
+            slideAnimation.stop()
+            if (!slide) {
+                targetLabel = label ?? null
+                progress = 1
+                return
+            }
+            startLeft = previousLeft
+            startRight = previousRight
+            movingRight = titleFlow.x + label.x + label.width / 2 >= (startLeft + startRight) / 2
+            progress = 0
+            targetLabel = label
+            slideAnimation.start()
+        }
+
+        NumberAnimation {
+            id: slideAnimation
+            target: underline
+            property: "progress"
+            from: 0
+            to: 1
+            duration: 320
+        }
+    }
+
     // ===== 标题栏 =====
     Flow {
         id: titleFlow
@@ -26,18 +83,20 @@ Item {
             model: view.titleModel ? view.titleModel : [qsTranslate("Oran7Ui", "列表")]
             anchors.fill: parent
             property int focIndex: 0
-            // 页签切换：切到对应页签时把 listModel 换成该页的模型，
-            // 并同步播放/选中索引（当前播放歌曲在该页签则聚焦正确索引，否则重置 -1）
+            onItemAdded: function(index, item) {
+                if (index === focIndex)
+                    underline.follow(item, false)
+            }
+            onItemRemoved: function(index, item) {
+                if (item === underline.targetLabel)
+                    underline.follow(null, false)
+            }
+            // 页签只更新导航状态；模型绑定和焦点同步统一由列表门面处理。
             onFocIndexChanged: {
+                underline.follow(itemAt(focIndex), true)
                 if (view.pageListModels && view.pageListModels.length > 0
                         && focIndex >= 0 && focIndex < view.pageListModels.length) {
-                    view.listModel = view.pageListModels[focIndex];
-                    var idx = view.indexForCurrentPlaying();
-                    listView.itemSelected_index = idx;
-                    listView.playingIndex = BasicConfig.isPlaying ? idx : -1;
                     view.isMultiSelected = false;
-                    // 切页签后把当前选中/播放项滚动到可见区域最顶部
-                    view.scrollToCurrentIndex();
                 }
             }
             delegate: Label {
@@ -48,17 +107,16 @@ Item {
                 font.pixelSize: 24
                 color: index === titleRepeater.focIndex ? Oran7Theme.Oran7MusicPlaylistView["colorPrimaryBase-8"] :
                                      Oran7Theme.Oran7MusicPlaylistView["colorPrimaryBase-5"]
-
-                Rectangle {
-                    id: underline
-                    width: parent.implicitWidth - 24
-                    height: 3
-                    radius: 1
-                    anchors.top: parent.bottom
-                    anchors.topMargin: 3
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    color: index === titleRepeater.focIndex ? Oran7Theme.Oran7MusicPlaylistView["colorPrimaryBase-7"] : "transparent"
+                layer.enabled: true
+                layer.effect: DropShadow {
+                    horizontalOffset: 0
+                    verticalOffset: 1
+                    radius: 4
+                    samples: 9
+                    color: "#b3000000"
+                    transparentBorder: true
                 }
+                Behavior on color { ColorAnimation { duration: 180 } }
 
                 MouseArea {
                     anchors.fill: parent
@@ -166,10 +224,11 @@ Item {
             }
         }
         HoverHandler{
+            id: headerSearchHover
             enabled: true
             acceptedDevices: PointerDevice.Mouse
             onHoveredChanged: {
-                reorderController.cursorShape=  hovered ? Qt.PointingHandCursor : Qt.ArrowCursor
+                reorderController.setButtonCursor(headerSearchHover)
             }
         }
     }
@@ -190,6 +249,16 @@ Item {
         color: "transparent"
         visible: view.showMultiSelect
 
+        layer.enabled: true
+        layer.effect: DropShadow {
+            horizontalOffset: 0
+            verticalOffset: 1
+            radius: 4
+            samples: 15
+            color: "#b3000000"
+            transparentBorder: true
+        }
+
         Image {
             id: multiSelectIcon
             anchors.fill: parent
@@ -204,8 +273,8 @@ Item {
             layer.enabled: true
             layer.effect: ColorOverlay {
                 source: multiSelectIcon
-                color: multiSelectRect_HoverHandler.hovered ? view.playlistText :
-                                                           view.playlistText
+                color: multiSelectRect_HoverHandler.hovered ? Oran7Theme.Oran7MusicPlaylistView["colorPrimaryBase-8"] :
+                                                              Oran7Theme.Oran7MusicPlaylistView["colorPrimaryBase-5"]
             }
 
             MouseArea {
@@ -219,7 +288,7 @@ Item {
                 enabled: true
                 acceptedDevices: PointerDevice.Mouse
                 onHoveredChanged: {
-                    reorderController.cursorShape=  hovered ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    reorderController.setButtonCursor(multiSelectRect_HoverHandler)
                 }
             }
         }

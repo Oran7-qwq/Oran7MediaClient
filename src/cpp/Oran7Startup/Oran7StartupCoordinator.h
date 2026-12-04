@@ -47,6 +47,8 @@ class Oran7StartupCoordinator : public QObject
         int timeoutMs = 30000;
     };
     explicit Oran7StartupCoordinator(QQmlApplicationEngine& engine);
+    // 异步主窗不在 engine.rootObjects() 中，须在引擎释放 QML 存储前显式销毁。
+    void releaseMainWindow();
     void start(Oran7Options options);
     Q_INVOKABLE void cancel();
     QString stageText() const;

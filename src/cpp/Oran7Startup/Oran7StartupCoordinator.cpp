@@ -9,7 +9,16 @@
 Oran7StartupCoordinator::Oran7StartupCoordinator(QQmlApplicationEngine& engine) : m_engine(&engine)
 {
     m_timeout.setSingleShot(true);
-    connect(&m_timeout, &QTimer::timeout, this, [this] { fail(QStringLiteral("启动等待超时，请关闭后重试")); });
+    connect(&m_timeout, &QTimer::timeout, this, [this] {
+        qWarning() << "[Startup] timeout diagnostics stage=" << static_cast<int>(m_stage)
+                   << "mainReady=" << (m_main && m_main->property("startupPageReady").toBool())
+                   << "contentReady=" << (m_main ? m_main->property("startupContentReady") : QVariant())
+                   << "backgroundReady=" << (m_main ? m_main->property("startupBackgroundReady") : QVariant())
+                   << "exposed=" << (m_main && m_main->isExposed())
+                   << "coveredFrame=" << m_coveredFrame << "revealMain=" << m_revealMain
+                   << "mainPresented=" << m_mainPresented << "transitionComplete=" << m_transitionComplete;
+        fail(QStringLiteral("启动等待超时，请关闭后重试"));
+    });
     m_creationPoll.setInterval(8);
     connect(&m_creationPoll, &QTimer::timeout, this, &Oran7StartupCoordinator::pollCreation);
     m_transition.setDuration(320);
@@ -41,6 +50,22 @@ Oran7StartupCoordinator::Oran7StartupCoordinator(QQmlApplicationEngine& engine) 
 bool Oran7StartupCoordinator::active() const
 {
     return m_stage != Oran7Stage::Idle && !finished() && !failed() && m_stage != Oran7Stage::Cancelled;
+}
+void Oran7StartupCoordinator::releaseMainWindow()
+{
+    Q_ASSERT(thread() == QThread::currentThread());
+    m_timeout.stop();
+    m_transition.stop();
+    releaseComponent();
+    if (m_engine)
+        m_engine->setIncubationController(nullptr);
+    if (auto* window = m_main.data())
+    {
+        // 销毁阶段不再触发启动失败/显示交接，也不关闭仍在运行的事件循环。
+        QObject::disconnect(window, nullptr, this, nullptr);
+        m_main = nullptr;
+        delete window;
+    }
 }
 QQuickWindow* Oran7StartupCoordinator::mainWindow() const
 {
@@ -210,6 +235,7 @@ void Oran7StartupCoordinator::attachMain(QObject* object)
         return;
     }
     m_main = window;
+    // 首屏的嵌套异步页面继续由可见的启动窗口驱动，避免等待零透明度主窗的帧预算。
     if (window->isVisible())
     {
         window->hide();
@@ -261,6 +287,8 @@ void Oran7StartupCoordinator::attachMain(QObject* object)
                     return;
                 // 原生窗口已呈现实际界面，才隐藏启动窗口。
                 m_timeout.stop();
+                // 主窗已经呈现并完成渐变，运行期的异步创建才交给主窗。
+                m_engine->setIncubationController(m_main->incubationController());
                 setStage(Oran7Stage::Ready);
                 // 完成交接后不接管运行期场景图错误或继续观察每一帧。
                 if (m_main)
@@ -274,6 +302,15 @@ void Oran7StartupCoordinator::attachMain(QObject* object)
                     m_main->requestActivate();
                 }
                 emit ready();
+                // 启动窗及其 Qt RHI/D3D11 设备不再需要；延迟删除，给 ready 的同步
+                // 接收者保留隐藏状态，并在事件循环继续后释放驱动线程。
+                if (m_splash) {
+                    auto* splash = m_splash.data();
+                    QTimer::singleShot(1000, this, [this, splash] {
+                        if (m_splash == splash)
+                            splash->deleteLater();
+                    });
+                }
             });
     connect(window, &QObject::destroyed, this,
             [this]

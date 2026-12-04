@@ -42,6 +42,13 @@ public:
     QString getProviderId() const { return providerId; }
     QString getMediaMid() const { return mediaMid; }
     qint64 getNativeId() const { return nativeId; }
+    QString playbackIdentity() const {
+        if (provider == "qqmusic" && !providerId.isEmpty())
+            return QStringLiteral("qqmusic:") + providerId;
+        if (songId > 0)
+            return QStringLiteral("netease:") + QString::number(songId);
+        return path.isEmpty() ? QString() : QStringLiteral("path:") + path;
+    }
     QVariantMap toVariantMap() const {
         return {{"path",path},{"title",title},{"artist",artist},{"album",album},{"cover",cover},
             {"timesize",timesize},{"songId",songId},{"isVip",isVip},{"provider",provider},

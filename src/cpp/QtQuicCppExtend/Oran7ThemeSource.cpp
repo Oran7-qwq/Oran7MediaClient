@@ -438,16 +438,27 @@ std::optional<Oran7ThemeSources> Oran7ThemeSources::read(const QString& referenc
         result.primary.legacy = *index;
     }
     const auto refs = index->value("__component__").toObject();
-    if (refs.size() != groups.size())
+    for (auto it = refs.begin(); it != refs.end(); ++it)
     {
-        diagnostic(path, "__component__", QStringLiteral("组件清单与已注册分组不一致"));
-        return std::nullopt;
+        if (!groups.contains(it.key()))
+        {
+            diagnostic(path, "__component__." + it.key(), QStringLiteral("未知组件分组"));
+            return std::nullopt;
+        }
     }
     for (const auto& group : groups)
     {
         const auto ref = refs.value(group).toString();
         if (ref.isEmpty())
         {
+            // 新版本新增的组件组：旧自定义索引没有该组时回退内置默认，
+            // 避免为新增设置项强行破坏旧主题包。
+            auto builtin = readComponent(QStringLiteral(":/config/themeJson/components/") + group + ".json", group);
+            if (builtin)
+            {
+                result.components.insert(group, std::move(*builtin));
+                continue;
+            }
             diagnostic(path, "__component__." + group, QStringLiteral("缺少已注册组件资源"));
             return std::nullopt;
         }

@@ -19,3 +19,17 @@ add_executable(lyrics_island_checks island.cpp
 target_include_directories(lyrics_island_checks PRIVATE "${ROOT}/src/cpp/GlobalSingleton" "${ROOT}/src/cpp/QtQuicCppExtend")
 target_compile_definitions(lyrics_island_checks PRIVATE APP_ROOT="${ROOT}")
 target_link_libraries(lyrics_island_checks PRIVATE Oran7Core Qt6::Quick Qt6::Qml Qt6::Test)
+
+add_executable(lyrics_stage_checks stage.cpp
+ "${ROOT}/src/cpp/GlobalSingleton/Oran7LyricsModel.cpp"
+ "${ROOT}/src/cpp/GlobalSingleton/Oran7LyricsModel.h"
+ "${ROOT}/src/cpp/GlobalSingleton/Oran7LrcParser.cpp")
+target_include_directories(lyrics_stage_checks PRIVATE "${ROOT}/src/cpp/GlobalSingleton")
+target_compile_definitions(lyrics_stage_checks PRIVATE APP_ROOT="${ROOT}")
+target_link_libraries(lyrics_stage_checks PRIVATE Oran7Core Qt6::Quick Qt6::Qml Qt6::Test)
+qt_add_shaders(lyrics_stage_checks "lyrics_cover_shaders" PREFIX "/" BASE "${ROOT}"
+    FILES "${ROOT}/shaders/coverWall.frag")
+
+add_executable(lyrics_backdrop_rhi_checks backdrop-rhi.cpp)
+target_compile_definitions(lyrics_backdrop_rhi_checks PRIVATE APP_ROOT="${ROOT}")
+target_link_libraries(lyrics_backdrop_rhi_checks PRIVATE Qt6::Quick Qt6::GuiPrivate Qt6::Qml Qt6::Test d3d11 dxgi)

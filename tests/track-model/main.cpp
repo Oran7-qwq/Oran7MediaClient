@@ -50,6 +50,17 @@ int main(int argc, char** argv) {
     Oran7TrackListModel precise;
     precise.replaceTracks({QVariantMap{{"songId",100},{"durationMs",123456},{"timesize","123"}}});
     check(precise.get(0).value("durationMs")==123456 && precise.get(0).value("timesize")=="123", "标准毫秒角色不被旧秒数字符串截断");
+    QSignalSpy refreshReset(&precise, &QAbstractItemModel::modelReset);
+    QSignalSpy refreshChanged(&precise, &QAbstractItemModel::dataChanged);
+    precise.setSelected(0, true);
+    refreshChanged.clear();
+    precise.replaceTracks({QVariantMap{{"songId",100},{"durationMs",123456},{"timesize","123"}}});
+    check(refreshReset.isEmpty() && refreshChanged.isEmpty() && precise.get(0).value("isSelected").toBool(),
+          "相同收藏快照不触发重置或行更新，并保留选中状态");
+    precise.replaceTracks({QVariantMap{{"songId",100},{"title","刷新标题"},{"durationMs",123457},{"timesize","123"}}});
+    check(refreshReset.isEmpty() && refreshChanged.count() == 1 && precise.get(0).value("durationMs") == 123457
+              && precise.get(0).value("title") == "刷新标题",
+          "同顺序元数据刷新原位通知，保留毫秒精度");
     const QString path = "C:/音乐/歌曲.mp3";
     QSignalSpy reset(local,&QAbstractItemModel::modelReset);
     library->replaceLocalTracks({song(0,"本地 A",path),song(0,"重复",QUrl::fromLocalFile(path.toUpper()).toString()),
@@ -59,6 +70,22 @@ int main(int argc, char** argv) {
     check(row.value("title")=="本地 A" && row.value("music_name")==row.value("title"),"标准字段与旧界面别名同值");
     check(row.value("path")==path && row.value("filepath")==path && row.value("durationMs")==123500,"路径/毫秒时长一致");
     check(row.value("cover")==row.value("icon") && row.value("isLiked")==row.value("isLoved"),"封面与喜欢别名一致");
+    check(local->coverAt(0) == row.value("cover").toString() && local->coverAt(-1).isEmpty() && local->coverAt(2).isEmpty(),
+          "封面快速查询与标准角色一致，越界返回空值");
+    Oran7TrackListModel coverRows;
+    coverRows.replaceTracks({QVariantMap{{"songId", 1}}, QVariantMap{{"songId", 2}, {"cover", "cover.png"}},
+        QVariantMap{{"songId", 3}, {"cover", "cover.png"}}, QVariantMap{{"songId", 4}, {"cover", "cover.png?param=512"}},
+        QVariantMap{{"songId", 5}, {"cover", "other.png"}, {"url", "fixture://cover"}}});
+    const auto coverTrack = coverRows.coverTrackAt(4);
+    check(coverTrack.value("path") == coverRows.get(4).value("url") && coverTrack.value("cover") == "other.png"
+              && coverTrack.value("songId").toLongLong() == 5 && coverRows.coverTrackAt(5).isEmpty(),
+          "封面元数据投影保留播放路径回退与曲目身份");
+    check(coverRows.distinctCoverRows(-1, 99, 8) == QList<int>{1, 3, 4}
+              && coverRows.distinctCoverRows(2, 4, 8) == QList<int>{2, 3},
+          "批量封面查询跳过空值和重复原始地址，并保留由界面统一处理的尺寸变体");
+    check(coverRows.distinctCoverRows(0, 5, 1) == QList<int>{1}
+              && coverRows.distinctCoverRows(0, 5, 0).isEmpty()
+              && coverRows.distinctCoverRows(4, 4, 8).isEmpty(), "批量查询服从结果数量和区间边界");
     check(!local->setData(local->index(0),"bad",Oran7TrackListModel::TitleRole),"元数据禁止通用 setData 修改");
     check(!(local->flags(local->index(0)) & Qt::ItemIsEditable),"角色只读");
     check(local->get(-1).isEmpty() && local->get(2).isEmpty(),"越界查询安全");

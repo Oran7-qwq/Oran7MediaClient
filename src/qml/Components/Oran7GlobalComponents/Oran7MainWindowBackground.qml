@@ -18,6 +18,7 @@ Item {
     property int imageHeight: 1080
     property bool parallaxEnabled: true
     property bool parallaxMotionAllowed: true
+    property bool parallaxSuspended: false
     property real parallaxPadding: 30
     readonly property real mediaPadding: parallaxEnabled && isFinite(parallaxPadding)
         ? Math.max(0, Math.min(30, parallaxPadding)) : 0
@@ -30,24 +31,34 @@ Item {
     readonly property bool ready: prepareActive && nativeReady && (selectedLayer === "Dwm"
         || (selectedLayer === "Video" ? frameMonitor.frameReady
             : still.status === Image.Ready || still.status === Image.Error || still.status === Image.Null))
-    readonly property var videoSink: output.videoSink
-    function play() { if (playbackAllowed && prepareActive && wantsVideo && !videoFailed && player.source.toString().length) player.play() }
-    function pause() { player.pause() }
+    readonly property var videoSink: videoLayer.item?.sink ?? null
+    readonly property var mediaPlayer: videoLayer.item?.player ?? null
+    function play() {
+        if (mediaPlayer && playbackAllowed && prepareActive && wantsVideo && !videoFailed
+                && mediaPlayer.source.toString().length && mediaPlayer.playbackState !== MediaPlayer.PlayingState)
+            mediaPlayer.play()
+    }
+    function pause() { if (mediaPlayer) mediaPlayer.pause() }
+    function prepareVideo() {
+        if (!mediaPlayer || !initialized || !prepareActive || !wantsVideo || videoFailed) return
+        // onLoaded 与配置变化可能在同一轮事件中到达，同一地址只提交一次。
+        if (mediaPlayer.source.toString() !== videoUrl.toString()) mediaPlayer.source = videoUrl
+        play()
+        if (playbackAllowed && !frameMonitor.frameReady) deadline.restart()
+    }
     function reloadVideo() {
         if (!initialized) return
         deadline.stop()
-        player.stop()
-        videoFailed = false
-        player.source = wantsVideo ? videoUrl : ""
+        if (mediaPlayer) mediaPlayer.stop()
         frameMonitor.reset()
-        play()
-        if (playbackAllowed && prepareActive && wantsVideo && !videoFailed && !frameMonitor.frameReady) deadline.start()
+        videoFailed = false
+        prepareVideo()
     }
     function useImageFallback() {
         if (!wantsVideo || videoFailed) return
         videoFailed = true
         deadline.stop()
-        player.stop()
+        if (mediaPlayer) mediaPlayer.stop()
         frameMonitor.reset()
     }
     onPlaybackAllowedChanged: {
@@ -73,12 +84,13 @@ Item {
         objectName: "mainBackgroundParallax"
         anchors.fill: parent
         maximumOffset: root.mediaPadding
+        suspended: !root.playbackAllowed || root.parallaxSuspended
         active: root.parallaxEnabled && root.parallaxMotionAllowed && root.prepareActive
-            && root.nativeReady && root.playbackAllowed && (still.visible
+            && root.nativeReady && (still.visible
                 || (root.selectedLayer === "Video" && frameMonitor.frameReady))
             && (!root.Window.window || root.Window.window.opacity > 0)
     }
-    // 图片/视频共享同一取景窗口，切换模式不重置视差或触碰播放器生命周期。
+    // 图片/视频共享同一取景窗口，切换模式不重置视差。
     Item {
         id: mediaStage
         objectName: "mainBackgroundMediaStage"
@@ -101,27 +113,40 @@ Item {
             fillMode: Image.PreserveAspectCrop
             visible: root.selectedLayer === "Image" && status === Image.Ready
         }
-        VideoOutput {
-            id: output
-            objectName: "mainBackgroundVideoOutput"
+        Loader {
+            id: videoLayer
+            objectName: "mainBackgroundVideoLayer"
             anchors.fill: parent
-            fillMode: VideoOutput.PreserveAspectCrop
-            visible: root.selectedLayer === "Video"
+            // 图片、DWM与失败回退不保留Windows媒体会话/EVR设备。
+            // 视频模式只是最小化时保持实例和最后一帧，继续沿用pause/play。
+            active: root.initialized && root.prepareActive && root.wantsVideo && !root.videoFailed
+            onLoaded: root.prepareVideo()
+            sourceComponent: Item {
+                property alias player: player
+                property alias sink: output.videoSink
+                VideoOutput {
+                    id: output
+                    objectName: "mainBackgroundVideoOutput"
+                    anchors.fill: parent
+                    fillMode: VideoOutput.PreserveAspectCrop
+                    visible: root.selectedLayer === "Video"
+                }
+                MediaPlayer {
+                    id: player
+                    objectName: "mainBackgroundPlayer"
+                    videoOutput: output
+                    loops: MediaPlayer.Infinite
+                    autoPlay: false
+                    // 没有 AudioOutput，背景视频保持静音。
+                    onErrorOccurred: root.useImageFallback()
+                }
+            }
         }
     }
     Oran7BackgroundFrameMonitor {
         id: frameMonitor
-        sink: output.videoSink
+        sink: root.videoSink
         onFrameReadyChanged: if (frameReady) deadline.stop()
-    }
-    MediaPlayer {
-        id: player
-        objectName: "mainBackgroundPlayer"
-        videoOutput: output
-        loops: MediaPlayer.Infinite
-        autoPlay: false
-        // 没有 AudioOutput，背景视频保持静音。
-        onErrorOccurred: root.useImageFallback()
     }
     Timer {
         id: deadline

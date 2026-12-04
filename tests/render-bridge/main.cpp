@@ -12,7 +12,8 @@ static AVFrame* frame(int width) {
  auto* f=av_frame_alloc(); f->width=width;
  f->buf[0]=av_buffer_create(static_cast<uint8_t*>(av_malloc(1)),1,release,nullptr,0); return f;
 }
-static void check(bool ok) { if(!ok) { qFatal("render bridge regression failed"); } }
+static void checkAt(bool ok, int line) { if(!ok) { std::fprintf(stderr, "FAIL: render bridge regression at line %d\n", line); std::exit(1); } }
+#define check(value) checkAt(value, __LINE__)
 int main(int argc,char** argv) {
  QGuiApplication app(argc,argv);
  using Bridge=Oran7RenderBridge;
@@ -36,15 +37,21 @@ int main(int argc,char** argv) {
  auto first=bridge->beginPlayback();
  std::thread producer([&]{ for(int i=1;i<=500;++i) first(nullptr,frame(i)); }); producer.join();
  check(freed==499); check(item->received==0);
+ check(item->pendingWidth()==500); // 不处理 GUI 事件，最新帧已直达渲染项邮箱。
  QCoreApplication::processEvents(); check(item->received==1 && item->lastWidth==500); check(freed==500);
  first(nullptr,frame(501)); bridge->stopPlayback(); first(nullptr,frame(502));
+ check(item->pendingWidth()==0);
  QCoreApplication::processEvents(); check(item->received==1 && freed==502);
  auto second=bridge->beginPlayback(); first(nullptr,frame(503)); second(nullptr,frame(504));
  QCoreApplication::processEvents(); check(item->received==2 && item->lastWidth==504 && freed==504);
  QQuickItem other; other.setSize({300,200});
  bridge->attachVideoItem(Key::VideoPlayerRender,&other);
  check(item->parentItem()==&other && item->parent()==bridge);
- host.setWidth(999); other.setWidth(350); QCoreApplication::processEvents(); check(item->width()==350);
+ host.setWidth(999); other.setWidth(350); check(item->width()==350);
+ for (int i=0;i<80;++i) {
+   other.setWidth(350+i*3); other.setHeight(200+i);
+   check(item->size()==other.size() && item->rect==QRectF(QPointF(),other.size()));
+ }
  auto* transient=new QQuickItem;
  transient->setSize({100,100}); bridge->attachVideoItem(Key::VideoPlayerRender,transient);
  QPointer<D3D11VideoItem> alive(item); delete transient;

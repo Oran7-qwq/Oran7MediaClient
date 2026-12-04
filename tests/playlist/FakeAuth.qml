@@ -16,6 +16,7 @@ QtObject {
     signal loginFailed(string message)
     signal stateChanged()
     function start() {}
+    function cancel() {}
     function stop() {}
     function run(operation, arguments, done, failed) { return -1 }
     function reorderLikedSongs(ids) {}

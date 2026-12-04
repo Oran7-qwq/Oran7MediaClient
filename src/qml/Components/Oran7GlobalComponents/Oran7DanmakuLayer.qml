@@ -13,7 +13,11 @@ Item {
     property real speed: 140            // 弹幕滚动速度 px/s
     property int maxConcurrent: 1000    // 同时存在的最多弹幕条数（高并发房间不丢弹幕）
     property int danmakuFontSize: 26    // 普通弹幕字号
-    property int laneHeight: 36         // 每条弹幕轨道高度
+    property real textOpacity: 0.95     // 普通弹幕字体透明度
+    property real density: 1.0          // 弹幕显示密度 0..1
+    property real heightRatio: 1.0      // 弹幕区域占视频高度比例：1 / 1/2 / 1/3 / 2/3
+    // 轨道高度跟随字号，避免大字号压到下一轨。
+    readonly property int laneHeight: Math.max(28, danmakuFontSize + 10)
 
     clip: true
     visible: root.active
@@ -22,6 +26,8 @@ Item {
         if (!root.active)
             root.clear()
     }
+    onHeightRatioChanged: root.clear()
+    onDanmakuFontSizeChanged: root.clear()
 
     // ============ 内部状态 ============
     property var activeDanmaku: []      // 所有正在滚动的弹幕
@@ -42,6 +48,11 @@ Item {
             property int lane: -1
             property var layerRoot: null
 
+            opacity: item.layerRoot ? item.layerRoot.textOpacity : 1
+            y: item.layerRoot
+               ? item.lane * item.layerRoot.laneHeight
+                 + (item.layerRoot.laneHeight - item.height) / 2
+               : 0
             color: "white"
             style: Text.Outline
             styleColor: "#B0000000"
@@ -70,7 +81,7 @@ Item {
     }
 
     function laneCount() {
-        return Math.max(1, Math.floor(root.height / root.laneHeight))
+        return Math.max(1, Math.floor(root.height * root.heightRatio / root.laneHeight))
     }
 
     function ensureLanes() {
@@ -125,6 +136,8 @@ function chooseLane() {
         if (!root.active || !root.visible) return
         if (text === undefined || text === null || text.length === 0) return
         if (activeDanmaku.length >= root.maxConcurrent) return
+        // 密度控制：低密度时按概率丢弃部分普通弹幕，醒目留言不走这里。
+        if (root.density < 1.0 && Math.random() > root.density) return
 
         metrics.font.pixelSize = root.danmakuFontSize
         metrics.text = text
@@ -132,6 +145,7 @@ function chooseLane() {
 
         var lane = chooseLane()
         var item = danmakuItemComponent.createObject(laneLayer)
+        if (!item) return
         item.layerRoot = root
         item.lane = lane
         item.text = text
@@ -143,7 +157,6 @@ function chooseLane() {
                                  ((color >> 8) & 0xff) / 255,
                                  (color & 0xff) / 255, 1)
         }
-        item.y = lane * root.laneHeight + (root.laneHeight - item.height) * 0.5
 
         activeDanmaku.push(item)
         lanes[lane].push(item)
@@ -195,6 +208,7 @@ function chooseLane() {
         color: "#FF5C6A"
         border.color: "#40FFFFFF"
         border.width: 1
+        clip: true
 
         Row {
             anchors.fill: parent
@@ -212,6 +226,9 @@ function chooseLane() {
             Label {
                 id: superChatText
                 anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, root.width * 0.72)
+                elide: Text.ElideRight
+                maximumLineCount: 1
                 font.pixelSize: 16
                 font.family: (typeof Oran7UiPreferences !== "undefined" ? Oran7UiPreferences.font : Qt.application.font).family
                 color: "white"

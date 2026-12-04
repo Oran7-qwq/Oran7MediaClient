@@ -15,7 +15,9 @@
         "themeProfile": "profile-default",
         "language": "zh_CN",
         "fontFamily": "Microsoft YaHei UI",
-        "fontPixelSize": 16
+        "fontPixelSize": 16,
+        "musicBottomDock": 1,
+        "musicBottomPinned": false
     },
     "last_used_file": "",
     "local_music_sort": {

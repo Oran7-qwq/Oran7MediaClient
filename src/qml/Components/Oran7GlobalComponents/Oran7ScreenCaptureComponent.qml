@@ -9,12 +9,9 @@ Rectangle {
     color: "black"
     property var screenCapture: null
     property alias renderHost: renderHost
-    property alias previewInfo: infoOverlay
     property int renderObject: Client.ScreenCaptureRender
     property bool firstOpen: true
-    property bool openScreenInfo: true  // 默认显示抓屏信息面板
-    property string infoFontFamily: ""
-    property int infoPixelSize: 13
+    readonly property var previewFrameInfo: screenInfo
     property size sourceSizeHint: Qt.size(0, 0)
     readonly property size previewSourceSize: screenInfo.srcWidth > 0 && screenInfo.srcHeight > 0
         ? Qt.size(screenInfo.srcWidth, screenInfo.srcHeight) : sourceSizeHint
@@ -32,30 +29,6 @@ Rectangle {
     }
     property var screenInfo: ({})
 
-    Rectangle {
-        id: infoOverlay
-        anchors.top: parent.top
-        anchors.right: parent.right
-        anchors.margins: 10
-        width: sciText.contentWidth + 20
-        height: sciText.contentHeight + 20
-        color: "#80000000"
-        radius: 5
-        z: 100
-        visible: root.openScreenInfo && root.screenInfo.srcWidth > 0
-
-        Text {
-            id: sciText
-            anchors.centerIn: parent
-            text:
-                qsTranslate("Oran7Ui", "抓屏尺寸: ") + root.screenInfo.srcWidth + "x" + root.screenInfo.srcHeight + "\n" +
-                qsTranslate("Oran7Ui", "源帧格式: ") + root.screenInfo.srcFormatName + "\n" +
-                qsTranslate("Oran7Ui", "DXGI格式:  ") + root.screenInfo.dxgiFormatName  + "\n" +
-                qsTranslate("Oran7Ui", "抓屏帧率: ") + root.screenInfo.fps
-            color: "#00FF88"
-            font.family: root.infoFontFamily; font.pixelSize: root.infoPixelSize
-        }
-    }
     // =================================
 
     Rectangle{
@@ -87,6 +60,7 @@ Rectangle {
     }
     //在onVisibleChanged或外部beagining of play video 时调用
     function tryAttachDelayed() {
+        if (!root.visible) return
         if (attachTimer)
             attachTimer.restart()
         else
@@ -136,6 +110,11 @@ Rectangle {
         if (retryTimer) retryTimer.stop()
     }
     onVisibleChanged: {
-        if (visible) root.tryAttachDelayed()
+        if (visible) {
+            root.tryAttachDelayed()
+        } else {
+            attachTimer?.stop()
+            retryTimer?.stop()
+        }
     }
 }

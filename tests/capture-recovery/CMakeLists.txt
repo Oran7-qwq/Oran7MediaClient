@@ -20,6 +20,7 @@ add_executable(recovery_checks main.cpp "${CMAKE_CURRENT_BINARY_DIR}/controller.
     "${CAP}/Oran7ScreenCapture.h" "${CAP}/Oran7DesktopCaptureWorker.h"
     "${CAP}/Oran7CaptureFrameConverter.cpp" "${CAP}/Oran7CaptureSceneSources.cpp" "${CAP}/Oran7RecordingSession.cpp"
     "${CAP}/Oran7WindowCaptureWorker.cpp" "${CAP}/Oran7WindowCaptureWorker.h"
+    "${CAP}/Oran7WindowCaptureDevicePool.cpp"
     "${CAP}/Oran7CaptureSceneStore.cpp"
     "${CAP}/Oran7SignalingClient.cpp"
     stubs/D3d11DeviceProvider.h stubs/D3d11Videoitem.h)

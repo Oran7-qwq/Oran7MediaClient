@@ -44,6 +44,11 @@ QByteArray brotliInflate(const QByteArray &data)
             BrotliDecoderDestroyInstance(state);
             return (r == BROTLI_DECODER_RESULT_SUCCESS) ? out : QByteArray();
         }
+        // 输入被截断时解码器会一直要更多输入；不能无限空转，否则 GUI 线程卡死。
+        if (r == BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT && availIn == 0) {
+            BrotliDecoderDestroyInstance(state);
+            return {};
+        }
         // BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT → 继续读下一块
     }
 }
@@ -59,6 +64,8 @@ static const unsigned char kWbiTab[64] = {
 QString wbiMixinKey(const QString &imgKey, const QString &subKey)
 {
     const QString src = imgKey + subKey;
+    if (src.size() < 64)
+        return {};
     QString mixin;
     mixin.reserve(32);
     for (int i = 0; i < 32; ++i)
@@ -245,7 +252,7 @@ void BilibiliDanmakuClient::start(const QString &roomId)
     ++m_session;                    // 作废在途回调
     m_inputRoomId = roomId.trimmed();
     m_roomId = m_inputRoomId;
-    m_active = true;
+    m_active = false;               // 先停用旧连接，避免 abort 触发重连竞争
     m_reconnectAttempt = 0;
     m_token.clear();
     m_hosts.clear();
@@ -263,6 +270,7 @@ void BilibiliDanmakuClient::start(const QString &roomId)
     m_reconnectTimer->stop();
     if (m_socket && m_socket->state() != QAbstractSocket::UnconnectedState)
         m_socket->abort();          // 断开旧连接，重连流程由 fetchDanmuInfo 接管
+    m_active = true;
     setConnected(false);
     emit activeChanged(true);
     // 关键：先用 room_init 把输入的房间号解析成真实 room_id，
@@ -544,7 +552,7 @@ void BilibiliDanmakuClient::sendAuth()
     } else {
         auth["uid"] = 0;
     }
-    auth["roomid"] = m_roomId.toInt();
+    auth["roomid"] = m_roomId.toDouble();
     auth["protover"] = 3;                // 3=brotli 满速弹幕流（web 客户端同款）；2=zlib 会被抽样限流
     auth["platform"] = "web";
     auth["type"] = 2;
@@ -616,13 +624,17 @@ void BilibiliDanmakuClient::tryReconnect()
 
 void BilibiliDanmakuClient::onSocketDisconnected()
 {
+    // start() 主动 abort 旧连接时 m_active 已置 false；不要再排一次重连。
+    if (!m_active)
+        return;
+    const bool wasConnected = m_connected;
     NETWORK_LOG << "BilibiliDanmaku: disconnected";
     m_heartbeatTimer->stop();
     m_watchdogTimer->stop();
     setConnected(false);
 
     // 真实 uid 连接被服务器掐断(TLS close，认证未成功) → 回退匿名重连，避免一直失败
-    if (!m_connected && m_useRealUid && !m_realUidFailed && !m_hosts.isEmpty()) {
+    if (!wasConnected && m_useRealUid && !m_realUidFailed && !m_hosts.isEmpty()) {
         m_realUidFailed = true;
         m_useRealUid = false;
         m_hostIndex = 0;
@@ -798,8 +810,11 @@ void BilibiliDanmakuClient::handleDanmuMsg(const QJsonObject &obj)
 
     // ---- 文本：兼容多种历史布局 ----
     QString text;
+    // 标准布局：info[1] 直接是弹幕文本
+    if (info.size() > 1 && info.at(1).isString())
+        text = info.at(1).toString();
     // 布局1：info[2] 直接是文本字符串
-    if (info.size() > 2 && info.at(2).isString())
+    else if (info.size() > 2 && info.at(2).isString())
         text = info.at(2).toString();
     // 布局2：info[1] 是内容数组，文本在 [1][1]
     else if (info.size() > 1 && info.at(1).isArray() && info.at(1).toArray().size() > 1)
@@ -822,10 +837,11 @@ void BilibiliDanmakuClient::handleDanmuMsg(const QJsonObject &obj)
 
     // ---- 用户名 ----
     QString uname;
-    if (info.size() > 1 && info.at(1).isArray() && info.at(1).toArray().size() > 1)
+    // 标准布局：info[2] = [uid, uname, ...]
+    if (info.size() > 2 && info.at(2).isArray() && info.at(2).toArray().size() > 1)
+        uname = info.at(2).toArray().at(1).toString();
+    else if (info.size() > 1 && info.at(1).isArray() && info.at(1).toArray().size() > 1)
         uname = info.at(1).toArray().at(1).toString();
-    else if (info.size() > 2 && info.at(2).isArray() && !info.at(2).toArray().isEmpty())
-        uname = info.at(2).toArray().at(0).toString();
     else if (info.size() > 1 && info.at(1).isArray() && !info.at(1).toArray().isEmpty())
         uname = info.at(1).toArray().at(0).toString();
 
@@ -843,6 +859,12 @@ void BilibiliDanmakuClient::handleDanmuMsg(const QJsonObject &obj)
         timestamp = qint64(inner.at(5).toDouble());
     }
     if (color == 0) color = 0xffffff;   // B 站语义：0 表示默认白色
+
+    // 弹幕正文不能带换行，否则会破坏轨道高度和滚动布局。
+    text.replace(QLatin1Char('\r'), QLatin1Char(' '));
+    text.replace(QLatin1Char('\n'), QLatin1Char(' '));
+    text = text.trimmed();
+    if (text.isEmpty()) return;
 
     ++m_danmuEmitted;
     emit danmakuReceived(text, uname, color, timestamp);

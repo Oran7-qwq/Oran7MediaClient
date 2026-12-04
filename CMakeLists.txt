@@ -271,6 +271,7 @@ qt_add_resources(Oran7UI_Impl "resource"
           config/themeJson/components/Oran7VideoPlayer.json
           config/themeJson/components/Oran7ScreenCapture.json
           config/themeJson/components/Oran7MusicLyricsIsland.json
+          config/themeJson/components/Oran7CoverWall.json
 
           config/default.json
 )
@@ -335,6 +336,10 @@ qt_add_shaders(Oran7MediaClient "shaders"
         shaders/hdrComposite.vert
         shaders/hdrComposite.frag
         shaders/gradientText.frag
+        shaders/playlistBlurSlice.frag
+        shaders/playlistImage.frag
+        shaders/coverWall.frag
+        shaders/musicBarShadow.frag
         shaders/octgrams.frag
         shaders/fractal.frag
         shaders/clouds.frag

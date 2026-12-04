@@ -1,6 +1,7 @@
 #pragma once
 #include "Oran7Track.h"
 #include <QAbstractListModel>
+#include <QList>
 #include <QSet>
 #include <QVector>
 
@@ -24,6 +25,10 @@ public:
     QHash<int, QByteArray> roleNames() const override;
     int count() const { return m_entries.size(); }
     Q_INVOKABLE QVariantMap get(int row) const;
+    Q_INVOKABLE QString coverAt(int row) const;
+    Q_INVOKABLE QVariantMap coverTrackAt(int row) const;
+    // 返回 [first, end) 内每个原始封面地址首次出现的行，按行号递增。
+    Q_INVOKABLE QList<int> distinctCoverRows(int first, int end, int limit) const;
     Q_INVOKABLE bool setSelected(int row, bool selected);
     Q_INVOKABLE bool setAnimationPending(int row, bool pending);
     Q_INVOKABLE bool moveTrack(int from, int to);

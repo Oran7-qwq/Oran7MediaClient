@@ -2,6 +2,8 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
+import QtQuick.Window
+import "Oran7RenderActivity.js" as RenderActivity
 
 Item {
     id: root
@@ -19,9 +21,20 @@ Item {
     property color backGroundColor: "white"
 
     property bool blurEnabled: true
+    property bool renderingActive: true
+    readonly property bool renderingAllowed: RenderActivity.allowed(root)
+    property int textureIdleTimeout: 15000
+    readonly property bool presentationReady: !blurEnabled || !blurSource || textureResidency.ready
+    property bool showBackdropWithoutBlur: false
     property real saturation: 0.3
     property real brightness: 0.1
     property real contrast: 0.3
+    property bool showTopHighlight: true
+    // 视口滚动时祖先会移动，卡片自己的 x、y 不一定变化。
+    property point sourceTrackingPosition: Qt.point(0, 0)
+    // 场景图位移动画期间可按固定宿主坐标采样，避免动画结束才跳换背景。
+    property Item sourceCoordinateItem: root
+    property point sourceCoordinateOffset: Qt.point(0, 0)
 
     // 当 blurSource 是 C++ 自定义渲染节点（QSGRenderNode）时设为 true。
     // 此模式下 sourceRect 直接使用 local 坐标（-padding, -padding），
@@ -36,6 +49,7 @@ Item {
     width: 300
     height: 200
 
+
     // MouseArea {
     //     anchors.fill: parent
     //     drag.target: root
@@ -43,105 +57,125 @@ Item {
     //     enabled: root.dragable
     // }
 
-    // 捕获背景内容：注意这里比 root 本身大一圈
-    ShaderEffectSource {
-        id: effectSource
+    Oran7TextureResidency {
+        id: textureResidency
+        // 当前页被覆盖或主窗最小化时保留纹理，只停止采样；真正离页后才闲置回收。
+        requested: root.blurEnabled && root.blurSource !== null && root.visible
+        contentReady: effectLoader.status === Loader.Ready
+        idleTimeout: root.textureIdleTimeout
+    }
 
-        x: -root.blurPadding
-        y: -root.blurPadding
-        width: root.width + root.blurPadding * 2
-        height: root.height + root.blurPadding * 2
+    // 隐藏时先保留短期复用，闲置后仅卸载采样/遮罩/模糊，内容区继续存活。
+    Loader {
+        id: effectLoader
+        objectName: "blurCardEffectLoader"
+        anchors.fill: parent
+        active: root.blurEnabled && root.blurSource !== null && textureResidency.resident
+        asynchronous: textureResidency.wasEvicted
+        sourceComponent: Item {
+            // 捕获背景内容：注意这里比 root 本身大一圈
+            ShaderEffectSource {
+                id: effectSource
+                objectName: "blurCardSource"
 
-        sourceItem: root.blurSource
+                x: -root.blurPadding
+                y: -root.blurPadding
+                width: root.width + root.blurPadding * 2
+                height: root.height + root.blurPadding * 2
 
-        sourceRect: {
-            if (!root.blurSource)
-                return Qt.rect(0, 0, effectSource.width, effectSource.height)
+                sourceItem: root.blurSource
 
-            // 强制 sourceRect 在窗口 resize、anchor 改变、root 移动时刷新
-            const forceUpdate =
-                root.x + root.y + root.width + root.height +
-                effectSource.width + effectSource.height +
-                (root.parent ? root.parent.width + root.parent.height : 0) +
-                root.blurSource.width + root.blurSource.height
+                sourceRect: {
+                    if (!root.blurSource)
+                        return Qt.rect(0, 0, effectSource.width, effectSource.height)
 
-            if (root.forceLocalSourceRect) {
-                // 直接使用 local 坐标，不经过 mapToItem()。
-                // 避免 LeftPage/TopBar 等窗口级偏移被混入 sourceRect。
-                return Qt.rect(
-                    -root.blurPadding,
-                    -root.blurPadding,
-                    effectSource.width,
-                    effectSource.height
-                )
+                    // 强制 sourceRect 在窗口 resize、anchor 改变、root 移动时刷新
+                    const forceUpdate =
+                        root.x + root.y + root.width + root.height +
+                        effectSource.width + effectSource.height +
+                        (root.parent ? root.parent.width + root.parent.height : 0) +
+                        root.sourceTrackingPosition.x + root.sourceTrackingPosition.y +
+                        root.sourceCoordinateItem.x + root.sourceCoordinateItem.y +
+                        root.sourceCoordinateOffset.x + root.sourceCoordinateOffset.y +
+                        root.blurSource.width + root.blurSource.height
+
+                    if (root.forceLocalSourceRect) {
+                        // 直接使用 local 坐标，不经过 mapToItem()。
+                        // 避免 LeftPage/TopBar 等窗口级偏移被混入 sourceRect。
+                        return Qt.rect(
+                            -root.blurPadding,
+                            -root.blurPadding,
+                            effectSource.width,
+                            effectSource.height
+                        )
+                    }
+
+                    var pos = root.sourceCoordinateItem.mapToItem(
+                        root.blurSource,
+                        root.sourceCoordinateOffset.x - root.blurPadding,
+                        root.sourceCoordinateOffset.y - root.blurPadding
+                    )
+
+                    return Qt.rect(
+                        pos.x,
+                        pos.y,
+                        effectSource.width,
+                        effectSource.height
+                    )
+                }
+
+                live: root.visible && root.renderingAllowed && root.Window.window?.visibility !== Window.Minimized
+                recursive: false
+                visible: false
             }
 
-            var pos = root.mapToItem(
-                root.blurSource,
-                -root.blurPadding,
-                -root.blurPadding
-            )
+            // 遮罩也要和扩大后的 effectSource 对齐
+            Item {
+                id: maskItem
 
-            return Qt.rect(
-                pos.x,
-                pos.y,
-                effectSource.width,
-                effectSource.height
-            )
+                x: -root.blurPadding
+                y: -root.blurPadding
+                width: root.width + root.blurPadding * 2
+                height: root.height + root.blurPadding * 2
+
+                layer.enabled: true
+                layer.smooth: true
+                visible: false
+
+                Rectangle {
+                    x: root.blurPadding
+                    y: root.blurPadding
+                    width: root.width
+                    height: root.height
+                    radius: root.borderRadius
+                    color: root.backGroundColor
+                    antialiasing: true
+                }
+            }
+
+            MultiEffect {
+                x: -root.blurPadding
+                y: -root.blurPadding
+                width: root.width + root.blurPadding * 2
+                height: root.height + root.blurPadding * 2
+
+                source: effectSource
+
+                autoPaddingEnabled: false
+
+                blurEnabled: true
+                blurMax: root.blurMax
+                blur: root.blurAmount
+
+                maskEnabled: true
+                maskSource: maskItem
+
+                saturation: root.saturation
+                brightness: root.brightness
+                contrast: root.contrast
+                colorization: 0.0
+            }
         }
-
-        live: root.visible && root.blurEnabled && root.blurSource !== null
-        recursive: false
-        visible: false
-    }
-
-    // 遮罩也要和扩大后的 effectSource 对齐
-    Item {
-        id: maskItem
-
-        x: -root.blurPadding
-        y: -root.blurPadding
-        width: root.width + root.blurPadding * 2
-        height: root.height + root.blurPadding * 2
-
-        layer.enabled: true
-        layer.smooth: true
-        visible: false
-
-        Rectangle {
-            x: root.blurPadding
-            y: root.blurPadding
-            width: root.width
-            height: root.height
-            radius: root.borderRadius
-            color: root.backGroundColor
-            visible: root.blurEnabled
-        }
-    }
-
-    MultiEffect {
-        x: -root.blurPadding
-        y: -root.blurPadding
-        width: root.width + root.blurPadding * 2
-        height: root.height + root.blurPadding * 2
-
-        source: effectSource
-
-        autoPaddingEnabled: false
-
-        blurEnabled: root.blurEnabled
-        blurMax: root.blurMax
-        blur: root.blurAmount
-
-        maskEnabled: true
-        maskSource: maskItem
-
-        saturation:root.saturation
-        brightness: root.brightness
-        contrast: root.contrast
-        colorization: 0.0
-
-        visible: root.blurEnabled && root.blurSource !== null
     }
 
     // 玻璃底色
@@ -149,10 +183,11 @@ Item {
         anchors.fill: parent
         radius: root.borderRadius
         color: root.themeColor
+        antialiasing: true
         z: 1
         border.color: root.borderColor
         border.width: root.borderWidth
-        visible: root.blurEnabled
+        visible: root.blurEnabled || root.showBackdropWithoutBlur
     }
 
     // 顶部高光线，增强玻璃质感
@@ -163,9 +198,10 @@ Item {
         height: 1
         radius: root.borderRadius
         color: "#22FFFFFF"
+        antialiasing: true
         opacity: 0.5
         z: 2
-        visible: root.blurEnabled
+        visible: root.blurEnabled && root.showTopHighlight
     }
 
     Item {

@@ -49,9 +49,10 @@ bool Oran7LrcParser::parseContent(const QString &content)
             if (ms < 0) continue;
 
             QString text = match.captured(4).trimmed();
+            // 有时间戳但没有正文的行也不参与显示和时间定位。
+            if (text.isEmpty()) continue;
 
-            // 跳过元数据行（如 [00:00.00] 作词 : xxx）
-            // 这些行也保留显示，作为歌曲信息展示
+            // 非空的歌曲信息行仍作为歌词保留显示。
             LyricLine lyric{ms, text};
             m_lines.append(lyric);
         }

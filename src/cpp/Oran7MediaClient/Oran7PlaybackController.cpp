@@ -17,7 +17,28 @@
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #include <psapi.h>
+#include <tlhelp32.h>
 #endif
+
+static DWORD oran7ProcessThreadCount()
+{
+#ifdef Q_OS_WIN
+    DWORD count = 0;
+    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return 0;
+    THREADENTRY32 entry{};
+    entry.dwSize = sizeof(entry);
+    if (Thread32First(snapshot, &entry)) {
+        do {
+            if (entry.th32OwnerProcessID == GetCurrentProcessId()) ++count;
+        } while (Thread32Next(snapshot, &entry));
+    }
+    CloseHandle(snapshot);
+    return count;
+#else
+    return 0;
+#endif
+}
 
 void Oran7PlaybackController::sampleMemory(const char* stage)
 {
@@ -33,7 +54,8 @@ void Oran7PlaybackController::sampleMemory(const char* stage)
         qInfo().nospace() << "[MemoryDiag] stage=" << stage
             << " privateMiB=" << memory.PrivateUsage / 1048576.0
             << " workingMiB=" << memory.WorkingSetSize / 1048576.0
-            << " handles=" << handles << " retiring=" << m_retiringPlayers << " active=" << bool(m_player);
+            << " handles=" << handles << " threads=" << oran7ProcessThreadCount()
+            << " retiring=" << m_retiringPlayers << " active=" << bool(m_player);
     }
 #else
     Q_UNUSED(stage);
@@ -60,7 +82,6 @@ Oran7PlaybackController::Oran7PlaybackController(Oran7PlaybackState& state, Oran
     : m_state(state), m_render(std::move(render)), m_mailbox(std::make_shared<Oran7EventMailbox>())
 {
     m_mailbox->receiver = this;
-    m_callTimer.start();
     m_memoryTimer.start();
     m_switchTimer.setSingleShot(true);
     m_switchTimer.setInterval(300);
@@ -92,7 +113,9 @@ Oran7PlaybackController::~Oran7PlaybackController()
 
 void Oran7PlaybackController::setFocusedSource(const QString& source)
 {
-    if (!m_shutdown) m_source = source;
+    if (m_shutdown || m_player || m_pendingSwitch) return;
+    m_source = source;
+    m_targetMusicIdentity.clear();
 }
 
 QString Oran7PlaybackController::playingSource() const
@@ -100,18 +123,29 @@ QString Oran7PlaybackController::playingSource() const
     return m_player ? QString::fromStdString(m_player->dataSource()) : QString();
 }
 
-void Oran7PlaybackController::prepare(QString source, bool musicPlayback)
+bool Oran7PlaybackController::toggleMusicTrack(const QString& identity)
+{
+    if (m_shutdown || !m_player || m_pendingSwitch || identity.isEmpty()
+        || m_state.state() == Oran7PlaybackState::Error || identity != m_playingMusicIdentity
+        || identity != m_targetMusicIdentity)
+        return false;
+    toggle();
+    return true;
+}
+
+void Oran7PlaybackController::prepare(QString source, bool musicPlayback, QString musicIdentity)
 {
     if (m_shutdown || source.isEmpty()) return;
-    if (!m_pendingSwitch && m_player && m_source == source) {
+    if (!m_pendingSwitch && m_player && m_source == source && playingSource() == source
+        && m_musicPlayback == musicPlayback && m_playingMusicIdentity == musicIdentity
+        && m_state.state() != Oran7PlaybackState::Error) {
         emit playOrPauseRequested();
         return;
     }
-    if (!m_pendingSwitch && m_player && m_callTimer.elapsed() < 100) return;
-    m_callTimer.restart();
     const auto command = ++m_commandRevision;
     m_source = source;
     m_musicPlayback = musicPlayback;
+    m_targetMusicIdentity = musicPlayback ? std::move(musicIdentity) : QString();
     QPointer<Oran7PlaybackController> guard(this);
     m_state.beginOpening(source);
     if (!guard || m_shutdown || command != m_commandRevision) return;
@@ -147,6 +181,7 @@ void Oran7PlaybackController::toggle()
         m_state.beginOpening(m_source);
         if (!guard || m_shutdown || command != m_commandRevision) return;
         m_pauseWhenPrepared = false;
+        m_playingMusicIdentity = m_targetMusicIdentity;
         m_player = std::make_unique<Oran7MediaPlayer>();
         int result = m_player->oran7mp_create([mailbox = m_mailbox, generation](void* player) {
             return messageLoop(static_cast<Oran7MediaPlayer*>(player), mailbox, generation);
@@ -227,6 +262,7 @@ void Oran7PlaybackController::retirePlayer(bool pauseBeforeRelease)
 {
     if (!m_player) return;
     auto player = std::move(m_player);
+    m_playingMusicIdentity.clear();
     if (m_spectrumSink) m_spectrumSink({});
     if (Oran7Async::isShuttingDown()) return; // unique_ptr 在退出闸门关闭后同步释放。
     ++m_retiringPlayers;
@@ -312,7 +348,7 @@ void Oran7PlaybackController::setAudioParameterProvider(AudioParameterProvider p
 
 void Oran7PlaybackController::updatePosition()
 {
-    if (m_shutdown || !m_player || m_state.state() == Oran7PlaybackState::Seeking) return;
+    if (m_shutdown || !m_player || m_state.buffering() || m_state.state() == Oran7PlaybackState::Seeking) return;
     if (Oran7GlobalHelper::developerMode() && m_memoryTimer.elapsed() >= 30000) sampleMemory("periodic");
     const double seconds = m_player->oran7mp_get_current_position_double();
     const qint64 duration = m_state.durationMs();
@@ -337,6 +373,8 @@ int Oran7PlaybackController::messageLoop(Oran7MediaPlayer* player,
         case FFP_MSG_PLAY_FNISH:
         case FFP_MSG_FIND_STREAM_INFO:
         case FFP_MSG_SEEK_COMPLETE:
+        case FFP_MSG_BUFFERING_START:
+        case FFP_MSG_BUFFERING_END:
         case FFP_MSG_ERROR: {
             const qint64 value = message.value == FFP_MSG_FIND_STREAM_INFO
                 ? player->oran7mp_get_duration() : message.arg1;
@@ -383,6 +421,12 @@ void Oran7PlaybackController::acceptEvent(quint64 generation, int event, qint64 
         break;
     case FFP_MSG_SEEK_COMPLETE:
         m_state.finishSeek();
+        break;
+    case FFP_MSG_BUFFERING_START:
+        m_state.setBuffering(true);
+        break;
+    case FFP_MSG_BUFFERING_END:
+        m_state.setBuffering(false);
         break;
     case FFP_MSG_ERROR:
         m_state.setError(QStringLiteral("媒体打开失败（错误码 %1）").arg(value));

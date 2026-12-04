@@ -55,6 +55,7 @@ class ORAN7_THEME_EXPORT Oran7Theme : public QObject
     ORAN7_PROPERTY_READONLY(QVariantMap,Oran7VideoPlayer)
     ORAN7_PROPERTY_READONLY(QVariantMap,Oran7ScreenCapture)
     ORAN7_PROPERTY_READONLY(QVariantMap,Oran7MusicLyricsIsland)
+    ORAN7_PROPERTY_READONLY(QVariantMap,Oran7CoverWall)
 
 public:
     ~Oran7Theme();

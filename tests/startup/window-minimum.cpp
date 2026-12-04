@@ -83,8 +83,25 @@ int main(int argc, char** argv)
         MINMAXINFO info{};
         const auto hwnd = reinterpret_cast<HWND>(window->winId());
         SendMessageW(hwnd, WM_GETMINMAXINFO, 0, reinterpret_cast<LPARAM>(&info));
+        auto* agent = window->findChild<Oran7WindowAgent*>();
+        check(agent && !agent->interactiveResizing(), "created windows start with no native size drag");
+        SendMessageW(hwnd, WM_ENTERSIZEMOVE, 0, 0);
+        check(!agent->interactiveResizing(), "entering the native move loop alone does not flag a resize");
+        bool widthArrivedDuringDrag = false;
+        const auto sizeCheck = QObject::connect(window, &QWindow::widthChanged, agent, [&](int) {
+            widthArrivedDuringDrag = agent->interactiveResizing();
+        });
+        SetWindowPos(hwnd, nullptr, 0, 0, info.ptMinTrackSize.x + 36, info.ptMinTrackSize.y,
+                     SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        check(QTest::qWaitFor([&] { return agent->interactiveResizing() && widthArrivedDuringDrag; }, 500),
+              "the native size is marked as a drag before Qt publishes its client width");
+        SendMessageW(hwnd, WM_EXITSIZEMOVE, 0, 0);
+        check(!agent->interactiveResizing(), "leaving the native loop commits the final viewport");
         SetWindowPos(hwnd, nullptr, 0, 0, info.ptMinTrackSize.x, info.ptMinTrackSize.y,
                      SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        check(QTest::qWaitFor([&] { return !agent->interactiveResizing() && !widthArrivedDuringDrag; }, 500),
+              "an ordinary programmatic resize is not treated as a live drag");
+        QObject::disconnect(sizeCheck);
         check(window->height() == 564, "native minimum tracking agrees with QML minimum height");
         startup->cancel();
     }

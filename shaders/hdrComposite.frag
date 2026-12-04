@@ -5,7 +5,8 @@ layout(binding = 0) uniform sampler2D source;
 layout(std140, binding = 1) uniform Output { vec4 white; } outputInfo;
 void main()
 {
-    vec4 pixel = texture(source, vUV);
+    // 预留纹理可能大于窗口，只采样本帧复制的有效区域，避免边缘拉伸/残影。
+    vec4 pixel = texture(source, vUV * outputInfo.white.yz);
     vec3 encoded = pixel.a > 1e-6 ? pixel.rgb / pixel.a : vec3(0);
     vec3 a = abs(encoded);
     vec3 linear = sign(encoded) * mix(a / 12.92, pow((a + 0.055) / 1.055, vec3(2.4)),

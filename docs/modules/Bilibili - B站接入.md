@@ -85,10 +85,11 @@ start(roomId)
 | 必须 `room_init` 换真实 id | 短号认证会挂到空频道（viewers=1、只有系统消息） |
 | 必须预热 cookie jar | 否则 `getDanmuInfo` 稳定返回 `-352` |
 | 必须 WBI 签名 | 同上，缺 `wts/w_rid` 直接风控 |
-| 必须 `uid=0` 匿名 | 真实 uid 会被 TLS 层掐断（客户端指纹风控） |
+| 优先真实 uid，失败回退匿名 | 真实 uid 可能被 TLS 层掐断；匿名连接会被服务端抽样，握手失败时自动降级 |
 | 必须 `protover=3`（brotli） | `protover=2`（zlib）被服务端抽样更狠，弹幕量差 3-5 倍 |
 | 弹幕量天生很少 | 匿名连接被服务端**抽样**，实测 0-4 条/30s，无法绕过 |
-| 文本提取需递归兜底 | 格式随版本变，固定下标会漏（`BilibiliDanmakuClient.cpp:769-821`） |
+| 文本提取需递归兜底 | 格式随版本变，固定下标会漏（`BilibiliDanmakuClient.cpp:811-835`） |
+| 标准布局优先 | `info[1]` 是文本、`info[2][1]` 是用户名；先按标准取，再走兼容/递归兜底 |
 
 ### 重连策略
 
@@ -97,6 +98,17 @@ start(roomId)
 ### 诊断手段
 
 每次心跳日志打印 `m_danmuReceived/m_danmuEmitted`，用来证明"少弹幕"是服务端抽样而非客户端 bug。
+
+### 渲染设置（`Oran7DanmakuLayer`）
+
+设置入口：视频播放器设置 → 弹幕设置，值保存在 `Oran7VideoPlayer` 主题组：
+
+- `DanmakuOpacity`：普通弹幕字体透明度，0.2–1.0。
+- `DanmakuDensity`：弹幕显示密度 25/50/75/100%，按概率丢弃普通弹幕；醒目留言不受影响。
+- `DanmakuHeightRatio`：弹幕区域占视频高度 1 / 1/2 / 1/3 / 2/3。
+- `DanmakuFontSize`：12–48 px；轨道高度自动取 `max(28, 字号 + 10)`，避免大字号压轨。
+
+2026-11 修复：断线回退判定改用 `wasConnected`，避免真实 uid 正常断线后永久降级匿名；补齐标准 `DANMU_MSG` 的 `info[1]` 文本与 `info[2][1]` 用户名；brotli 截断输入不再死循环；`start()` abort 旧连接不再触发额外重连。
 
 ## 3. 直播流地址（`BilibiliRoomAddressCatch`，QML 类型）
 

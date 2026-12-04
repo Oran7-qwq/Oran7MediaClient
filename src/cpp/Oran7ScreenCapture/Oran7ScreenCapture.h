@@ -120,6 +120,7 @@ class Oran7ScreenCaptureController : public QObject
     Q_INVOKABLE QVariantList sceneWindows() const;
     Q_INVOKABLE int addWindowSceneLayer(const QString& token);
     Q_INVOKABLE QVariantMap restoreSceneSource(const QVariantMap& source, const QString& token);
+    Q_INVOKABLE bool setSceneSourceFrameRate(int layerId, int captureFps);
     Q_INVOKABLE QVariantMap openSceneImage(const QUrl& url);
     Q_INVOKABLE QVariantMap loadSceneLibrary();
     Q_INVOKABLE QVariantMap saveSceneLibrary(const QVariantMap& library);
@@ -160,9 +161,9 @@ class Oran7ScreenCaptureController : public QObject
     Q_ENUM(RecordMode)
 
     QObject* liveSession() const { return m_live.get(); }
-    bool liveBusy() const { return m_live->busy(); }
+    bool liveBusy() const { return m_liveStartPending || m_live->busy(); }
     Q_INVOKABLE bool startLive();
-    Q_INVOKABLE void stopLive() { m_live->stop(); }
+    Q_INVOKABLE void stopLive();
     Q_INVOKABLE QVariantMap liveSettings() const;
     Q_INVOKABLE QVariantMap applyLiveSettings(const QVariantMap& values);
     Q_INVOKABLE QVariantMap previewLiveAudioSettings(const QVariantMap& values) { return previewAudioSettings(values); }
@@ -182,7 +183,7 @@ class Oran7ScreenCaptureController : public QObject
     Q_INVOKABLE QVariantMap recordingSettings() const;
     Q_INVOKABLE QVariantMap applyRecordingSettings(const QVariantMap& values);
     QString recordingStateName() const;
-    QString recordingError() const { return m_recording->error(); }
+    QString recordingError() const { return m_recordingStartPending ? QString() : m_recording->error(); }
     QVariantMap recordingStatistics() const { return m_recording->statistics(); }
     QString recordingOutputPath() const { return m_recordingOutputPath; }
 
@@ -239,6 +240,10 @@ class Oran7ScreenCaptureController : public QObject
     void finishRequest(quint64 id, bool ok, const QString& message, bool superseded = false);
     void cancelPending(const QString& message, bool superseded = false);
     void setPreviewState(Oran7PreviewState state);
+    bool emptyScene() const { return m_sceneConfigured && !m_sceneHasContent; }
+    bool captureFreeScene() const;
+    void resumePendingOutputs();
+    void cancelPendingOutputs();
 
     CaptureSettings m_capSettings;
     QString m_captureDeviceName;
@@ -250,6 +255,8 @@ class Oran7ScreenCaptureController : public QObject
     Oran7PreviewState m_previewState = Oran7PreviewState::Idle;
     QString m_previewError;
     bool m_previewRequested = false, m_shuttingDown = false, m_driveScheduled = false;
+    bool m_sceneConfigured = false, m_sceneHasContent = true;
+    bool m_recordingStartPending = false, m_liveStartPending = false;
     bool m_flushingShutdownSettings = false;
     bool m_retryDelay = false;
     QTimer m_recoveryTimer, m_startTimer, m_reapTimer;

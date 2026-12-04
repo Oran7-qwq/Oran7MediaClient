@@ -24,7 +24,7 @@
 
 - `Oran7Api`：正式 `Oran7UI.Impl` QML 单例，具有 invokable 窗口 API；P2-4 的实际插件检查覆盖类型和所有权，保留公开接口。
 - `Oran7WindowAgent` 与标题栏内联按钮：主窗口正在使用的窗口控制链路。
-- `Oran7Loader`：VideoPlayerStack 使用；`Oran7ESelectRect`：Oran7PlaylistDelegate 使用；`Oran7NetEaseLoginButton`：SearchMusicStack 使用。旧文档的未使用清单不适用于现行源码。
+- `Oran7Loader`：VideoPlayerStack 使用；`Oran7ESelectRect`：Oran7PlaylistDelegate 使用；`Oran7NetEaseLoginButton`：Oran7NetEaseMusicStack 使用。旧文档的未使用清单不适用于现行源码。
 - 现行 BGRA/RGBA 预览拷贝、NV12/P010 VideoProcessor 预览转换，以及 downloadGpuNv12 和软件转换回退均保留；未调整色彩、帧率、码率、纹理同步或设备生命周期。
 - `Oran7RecordingSettingsPopup`：按此前约定保留源码和资源，包含暂缓的推流设置；工作台仍不打开它。
 - TCP/Server 继续陈旧停用，WHIP 不扩展；不删除第三方源码、SQLite 数据、用户配置、录像和历史 build 材料。

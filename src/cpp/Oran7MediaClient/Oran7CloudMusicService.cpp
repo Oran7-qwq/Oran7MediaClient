@@ -32,6 +32,7 @@ bool Oran7CloudMusicService::updateSession()
     if (cookie != m_cookie) {
         ++m_session; m_likedTask.cancel(); cancelRoam(); m_cookie = cookie;
         m_fetching = m_loaded = m_dirty = false;
+        m_likedLoadFailed = false;
         m_loadedAt.invalidate(); m_likeAt.invalidate();
         m_playlistId = 0; m_hooks.setPlaylistId(0);
         m_tracks.clearLikedTracks();
@@ -51,6 +52,7 @@ bool Oran7CloudMusicService::fetchLiked(bool force)
     if (!updateSession() || m_fetching) return false;
     if (!force && m_loaded && !m_dirty && m_loadedAt.isValid() && m_loadedAt.elapsed() < 30000) return false;
     m_fetching = true; m_dirty = false;
+    m_likedLoadFailed = false;
     const auto session = m_session;
     const auto cookie = m_cookie;
     const auto args = m_hooks.credentials();
@@ -71,9 +73,17 @@ bool Oran7CloudMusicService::fetchLiked(bool force)
                 if (!m_dirty) m_tracks.replaceLikedTracks(values.value("songs").toList());
                 emit likedStatusChanged();
                 emit likedFetchFinished(m_tracks.liked()->count());
-            } else { m_dirty = true; emit likedStatusChanged(); }
+            } else {
+                m_dirty = m_likedLoadFailed = true;
+                emit likedStatusChanged();
+            }
         }, Oran7Async::Group::Network);
-    if (!m_likedTask.isValid()) { m_fetching = false; m_dirty = true; emit likedStatusChanged(); return false; }
+    if (!m_likedTask.isValid()) {
+        m_fetching = false;
+        m_dirty = m_likedLoadFailed = true;
+        emit likedStatusChanged();
+        return false;
+    }
     return true;
 }
 bool Oran7CloudMusicService::toggleLike(const QVariantMap& track)

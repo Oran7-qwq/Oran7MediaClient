@@ -367,6 +367,7 @@ Oran7SettingsPanel {
                         Oran7SettingItem {
                             text: qsTranslate("Oran7Ui", "启用模糊")
                             Oran7SwitchToggleItem {
+                                autoToggle: false
                                 checked: Oran7Theme.Oran7CaptionBar.blurEffectEnabled
                                 onSwitchToggleChanged: function (checked) {
                                     Oran7Theme.saveComponentToken("Oran7CaptionBar","blurEffectEnabled",checked)

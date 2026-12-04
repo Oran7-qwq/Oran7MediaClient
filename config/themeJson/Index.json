@@ -11,6 +11,7 @@
         "Oran7MusicLyricsWindow": "components/Oran7MusicLyricsWindow.json",
         "Oran7VideoPlayer": "components/Oran7VideoPlayer.json",
         "Oran7ScreenCapture": "components/Oran7ScreenCapture.json",
-        "Oran7MusicLyricsIsland": "components/Oran7MusicLyricsIsland.json"
+        "Oran7MusicLyricsIsland": "components/Oran7MusicLyricsIsland.json",
+        "Oran7CoverWall": "components/Oran7CoverWall.json"
     }
 }

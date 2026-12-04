@@ -14,6 +14,7 @@ import Qt5Compat.GraphicalEffects
 
 import Oran7UI.Impl 1.0
 import "../../Settings/GlobalSettings"
+import "../../Basic"
 
 Rectangle {
     id: control
@@ -49,6 +50,7 @@ Rectangle {
     property real windowButtonsOpacity: 1
     readonly property bool windowButtonsHovered: __windowButtonsLoader.item
         ? __windowButtonsLoader.item.hovered : false
+    readonly property Item minimizeButtonItem: __windowButtonsLoader.item?.minimizeButtonItem ?? null
 
     property var returnCallback: () => {}
     property var themeCallback: () => {}
@@ -152,7 +154,7 @@ Rectangle {
     // 窗口控制按钮通用组件
     component WindowControlButton: Rectangle {
         id: button
-        color: buttonColor
+        color: hovered ? hoverColor : buttonColor
         radius: 4
 
         property color buttonColor: "transparent"
@@ -170,14 +172,6 @@ Rectangle {
         readonly property bool hovered: mouseArea.containsMouse
 
         signal clicked
-
-        // 颜色过渡动画
-        Behavior on color {
-            ColorAnimation {
-                duration: 150
-                easing.type: Easing.InOutCubic
-            }
-        }
 
         // 透明度过渡动画
         Behavior on opacity {
@@ -198,18 +192,9 @@ Rectangle {
         }
 
         Loader {
-            id: buttonIcon
             anchors.centerIn: parent
             sourceComponent: button.iconDelegate
-            opacity: 0.8
-
-            // 图标透明度过渡
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: 150
-                    easing.type: Easing.InOutCubic
-                }
-            }
+            opacity: button.hovered ? 1 : 0.8
         }
 
         MouseArea {
@@ -218,16 +203,6 @@ Rectangle {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             propagateComposedEvents: true
-
-            onEntered: {
-                button.color = hoverColor;
-                buttonIcon.opacity = 1.0;
-            }
-
-            onExited: {
-                button.color = button.buttonColor;
-                buttonIcon.opacity = 0.8;
-            }
 
             onClicked: {
                 button.clicked();
@@ -249,6 +224,7 @@ Rectangle {
 
     property Component winButtonsDelegate: Row {
         id: nativeWindowControls
+        readonly property alias minimizeButtonItem: __minimizeButton
         readonly property bool hovered: __closeButton.hovered || __maximizeButton.hovered || __minimizeButton.hovered
         width: (Oran7Theme.Oran7MainGUI.topBarDefaultHeight + spacing) * 3
         height: Oran7Theme.Oran7MainGUI.topBarDefaultHeight * 0.8
@@ -337,10 +313,16 @@ Rectangle {
     // 左侧事件穿透区域（x=0到x=260），不参与窗口拖拽
     Item {
         id: __hitTestPassThroughArea
-        width: 260
+        width:BasicConfig.__GUITOP__TUNNEL__WIDTH__
         height: parent.height
         anchors.left: parent.left
         anchors.top: parent.top
+
+        onWidthChanged: {
+            if (control.windowAgent) {
+                control.windowAgent.setHitTestVisible(__hitTestPassThroughArea, true);
+            }
+        }
 
         Component.onCompleted: {
             if (control.windowAgent) {

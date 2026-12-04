@@ -77,13 +77,13 @@ Rectangle {
     Timer { id: sceneSave; interval: 400; onTriggered: root.flushSceneLibrary() }
 
     function defaultTransform() {
-        return {fit: !fillPreview, geometry: [0.5, 0.5, 1, 1], crop: [0, 0, 1, 1], scale: 1,
+        return {fit: true, geometry: [0.5, 0.5, 1, 1], crop: [0, 0, 1, 1], scale: 1,
             mirrored: false, quarterTurns: 0}
     }
 
     function displayRecipe(monitor) {
         return {kind: "display", name: monitor.name, deviceName: monitor.deviceName, monitorPath: monitor.monitorPath,
-            width: monitor.width, height: monitor.height, transform: defaultTransform()}
+            width: monitor.width, height: monitor.height, captureFps: 0, transform: defaultTransform()}
     }
 
     function initializeSceneLibrary() {
@@ -230,6 +230,17 @@ Rectangle {
         return null
     }
 
+    function captureFrameInfo() {
+        if (activeEditor?.frameInfo?.srcWidth > 0)
+            return activeEditor.frameInfo
+        for (let i = layerOrder.length - 1; i >= 0; --i) {
+            const info = editorFor(layerOrder[i])?.frameInfo
+            if (info?.srcWidth > 0)
+                return info
+        }
+        return null
+    }
+
     function addSceneSource(monitor, replacing) {
         if (!sceneSupported || !monitor || !monitor.attached)
             return false
@@ -248,7 +259,8 @@ Rectangle {
             return false
         if (managedScenes) {
             const recipe = {kind: "window", name: windowInfo.name, windowClass: windowInfo.windowClass,
-                executable: windowInfo.executable, width: windowInfo.width, height: windowInfo.height, transform: defaultTransform()}
+                executable: windowInfo.executable, width: windowInfo.width, height: windowInfo.height,
+                captureFps: 0, transform: defaultTransform()}
             const result = controller.restoreSceneSource(recipe, windowInfo.token)
             if (replacing > 0)
                 return replaceSceneEditor(replacing, recipe, result)
@@ -276,6 +288,13 @@ Rectangle {
         }
         const saved = sourceRecipe(previous)
         recipe = Object.assign(recipe, {transform: saved.transform, hidden: !!saved.hidden, locked: !!saved.locked})
+        if (recipe.kind !== "image") {
+            recipe.captureFps = saved.captureFps || 0
+            if (!controller.setSceneSourceFrameRate(result.id, recipe.captureFps)) {
+                controller.removeSceneLayer(result.id)
+                return false
+            }
+        }
         const order = layerOrder.slice()
         addSceneEditor(result.id, recipe, recipe, "", true, result)
         order[index] = result.id
@@ -284,6 +303,19 @@ Rectangle {
         selectSceneLayer(result.id)
         publishScene()
         controller.removeSceneLayer(previous)
+        return true
+    }
+
+    function setSourceFrameRate(id, fps) {
+        const source = layerDetails[id]
+        if (!source || source.recipe.kind === "image" || !Number.isInteger(fps) || fps < 0 || fps > 240
+            || !controller.setSceneSourceFrameRate(id, fps))
+            return false
+        const details = Object.assign({}, layerDetails)
+        details[id] = Object.assign({}, source, {recipe: Object.assign({}, source.recipe, {captureFps: fps})})
+        layerDetails = details
+        snapshotActiveScene()
+        sceneSave.restart()
         return true
     }
 
@@ -482,7 +514,7 @@ Rectangle {
                 const position = point.position
                 if (sourceOptions.item?.interacting)
                     return
-                for (const item of [root.sourceDock, sourceOptions, selectionTools]) {
+                for (const item of [root.sourceDock, sourceOptions, selectionTools, headerInfoButton]) {
                     if (item && item.visible && item.contains(selectionObserver.mapToItem(item, position.x, position.y)))
                         return
                 }
@@ -565,6 +597,7 @@ Rectangle {
                     }
                 }
                 Oran7PreviewAction {
+                    id: headerInfoButton
                     objectName: "recordingPreviewHeaderInfo"
                     compact: true
                     glyph: "info"; text: qsTranslate("Oran7Ui", "画面信息")
@@ -661,6 +694,7 @@ Rectangle {
                     sourceComponent: Item {
                         id: layerHost
                         property var video: null
+                        readonly property var previewFrameInfo: editor.sourceInfo?.error ? null : video?.frameInfo ?? null
                         property size previewSourceSize: editor.sourceSizeHint
                         readonly property bool imageSource: editor.sourceInfo?.recipe?.kind === "image"
                         opacity: editor.sourceInfo?.error ? 0 : 1
@@ -763,6 +797,34 @@ Rectangle {
                         horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
                         color: root.mutedTextColor; font.family: root.fontFamily; font.pixelSize: root.controlPixelSize
                     }
+                }
+            }
+            Rectangle {
+                id: frameInfoPanel
+                objectName: "recordingPreviewFrameInfo"
+                readonly property var frameInfo: visible ? root.captureFrameInfo() : null
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: 10
+                width: frameDetails.implicitWidth + 20
+                height: frameDetails.implicitHeight + 20
+                color: "#b0000000"
+                radius: 5
+                z: 104
+                visible: root.showInfo
+
+                Text {
+                    id: frameDetails
+                    objectName: "recordingPreviewFrameDetails"
+                    anchors.centerIn: parent
+                    readonly property var info: frameInfoPanel.frameInfo
+                    text: qsTranslate("Oran7Ui", "抓屏尺寸: ") + (info ? info.srcWidth + "x" + info.srcHeight : "—") + "\n"
+                        + qsTranslate("Oran7Ui", "源帧格式: ") + (info?.srcFormatName || "—") + "\n"
+                        + qsTranslate("Oran7Ui", "DXGI格式:  ") + (info?.dxgiFormatName || "—") + "\n"
+                        + qsTranslate("Oran7Ui", "抓屏帧率: ") + (info?.fps > 0 ? info.fps : "—")
+                    color: "#00ff88"
+                    font.family: root.fontFamily
+                    font.pixelSize: root.captionPixelSize
                 }
             }
         }
@@ -928,7 +990,6 @@ Rectangle {
             color: action.checked || action.highlighted || (root.violetSkin && action.hovered)
                 ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.13) : action.hovered ? "#12ffffff" : "transparent"
             border.color: action.activeFocus ? root.accentColor : "transparent"
-            Behavior on color { ColorAnimation { duration: 100 } }
         }
     }
 }

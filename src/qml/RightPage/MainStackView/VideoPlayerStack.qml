@@ -13,10 +13,9 @@ import BilibiliAuth 1.0
 
 Item {
     id: root
-    property string pageName: ""
-    property var stackView_rootItemContainer: root
+    property string __stack__: "VideoPlayerStack"
     property var mainWindow: BasicConfig.mainWindow
-    property bool isActive: false
+    readonly property bool isActive: StackView.status === StackView.Active
     property bool playbackView: false
     property bool fullscreen: false
     property int previousVisibility: Window.Windowed
@@ -57,12 +56,11 @@ Item {
         && (BasicConfig.globalPlayingFocus === BasicConfig.globalPlayer_VideoPlayerIndex
             || BasicConfig.globalPlayingFocus === BasicConfig.globalPlayer_LivePlayerIndex)
     readonly property bool opening: resolving || (ownsPlayback && Client.playback.state === 1)
+    readonly property bool buffering: ownsPlayback && Client.playback.active && Client.playback.buffering === true
     readonly property bool failed: ownsPlayback && Client.playback.state === 6
 
     // 页面尺寸由 StackView 接管，根项不能使用锚点约束切换动画中的位置。
-    StackView.onActivated: isActive = true
     StackView.onDeactivated: {
-        isActive = false
         hideControls.stop()
         hideCursor.stop()
         mouseHidden = false
@@ -388,6 +386,14 @@ Item {
             scaleMode: Oran7Theme.Oran7VideoPlayer.ScaleMode === "Fill" ? Client.Fill : Client.Fit
             openVideoInfo: root.showInfo
             danmakuEnabled: root.ownsPlayback && root.live && root.danmakuEnabled && danmaku.isConnected
+            danmakuTextOpacity: Oran7Theme.Oran7VideoPlayer.DanmakuOpacity !== undefined
+                                ? Oran7Theme.Oran7VideoPlayer.DanmakuOpacity : 0.95
+            danmakuDensity: Oran7Theme.Oran7VideoPlayer.DanmakuDensity !== undefined
+                            ? Oran7Theme.Oran7VideoPlayer.DanmakuDensity : 1.0
+            danmakuHeightRatio: Oran7Theme.Oran7VideoPlayer.DanmakuHeightRatio !== undefined
+                                ? Oran7Theme.Oran7VideoPlayer.DanmakuHeightRatio : 1.0
+            danmakuFontSize: Oran7Theme.Oran7VideoPlayer.DanmakuFontSize !== undefined
+                             ? Oran7Theme.Oran7VideoPlayer.DanmakuFontSize : 26
         }
         MouseArea {
             id: canvasMouseArea
@@ -476,7 +482,6 @@ Item {
                     background: Rectangle {
                         radius: 7
                         color: backButton.down ? "#3dffffff" : backButton.hovered ? "#20ffffff" : "transparent"
-                        Behavior on color { ColorAnimation { duration: 140 } }
                     }
                     contentItem: Item {
                         Shape {
@@ -518,7 +523,6 @@ Item {
                     background: Rectangle {
                         radius: 7
                         color: moreButton.down || settings.visible ? "#3dffffff" : moreButton.hovered ? "#20ffffff" : "transparent"
-                        Behavior on color { ColorAnimation { duration: 140 } }
                     }
                     contentItem: Item {
                         Row {
@@ -538,7 +542,7 @@ Item {
             anchors.centerIn: parent
             spacing: 16
             width: Math.min(420, parent.width - 48)
-            visible: root.opening || root.failed || !root.ownsPlayback || root.statusText.length > 0
+            visible: root.opening || root.buffering || root.failed || !root.ownsPlayback || root.statusText.length > 0
             Label {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
@@ -547,6 +551,7 @@ Item {
                 font.pixelSize: 15
                 text: root.resolving ? qsTranslate("Oran7Ui", "正在连接直播间…")
                     : root.failed ? Client.playback.errorString
+                    : root.buffering ? qsTranslate("Oran7Ui", "正在缓冲…")
                     : root.opening ? qsTranslate("Oran7Ui", "正在准备画面…")
                     : root.statusText.length ? root.statusText : qsTranslate("Oran7Ui", "点击播放以打开当前内容")
             }

@@ -115,6 +115,12 @@ void Oran7StartupActivityItem::syncNative()
     // 离屏检查继续使用原 QML 降级路径，不意外创建桌面子窗口/硬件设备。
     if (!host || QGuiApplication::platformName() != "windows" || m_unavailable)
         return;
+    // 宿主隐藏后立即释放启动动画的独立 D3D11 设备；它只服务启动窗的小进度条，
+    // 不值得长期保留 NVIDIA 驱动线程。失败恢复时 visibleChanged 会重新创建。
+    if (!host->isVisible() || !isVisible()) {
+        dropNative();
+        return;
+    }
     const auto ratio = host->devicePixelRatio();
     const auto point = mapToScene(QPointF(0, 0)) * ratio;
     const QRect bounds(qRound(point.x()), qRound(point.y()), qRound(width() * ratio), qRound(height() * ratio));
@@ -130,7 +136,9 @@ void Oran7StartupActivityItem::syncNative()
         if (!host->isVisible() || !isVisible())
             return;
         auto backend = std::make_unique<Oran7StartupActivityBackend>();
-        if (!backend->initialize(reinterpret_cast<void*>(host->winId()), bounds.size(), m_accent, m_track))
+        // 启动进度条只是几像素高的合成动画，使用 WARP 避免为启动窗额外创建
+        // 一块硬件 D3D11 设备及其 NVIDIA 驱动线程池。
+        if (!backend->initialize(reinterpret_cast<void*>(host->winId()), bounds.size(), m_accent, m_track, true))
         {
             m_unavailable = true;
             qWarning() << "[Startup] native activity initialization failed; using QML fallback";

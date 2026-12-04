@@ -9,6 +9,7 @@
 #include <QVideoFrame>
 #include <QVideoFrameFormat>
 #include <QTemporaryDir>
+#include <QPointer>
 #include <QTest>
 #include <QElapsedTimer>
 #include <thread>
@@ -97,14 +98,19 @@ int main(int argc, char** argv)
     auto* still = background->findChild<QObject*>("mainBackgroundImage");
     auto* pointer = background->findChild<Oran7PointerParallax*>("mainBackgroundParallax");
     check(pointer && !pointer->tracking(), "video preparation does not poll global pointer");
-    auto* output = background->findChild<QObject*>("mainBackgroundVideoOutput");
+    check(!background->findChild<QObject*>("mainBackgroundPlayer")
+              && !background->findChild<QObject*>("mainBackgroundVideoOutput"),
+          "unprepared background creates no Windows media objects");
     auto* mediaStage = background->findChild<QQuickItem*>("mainBackgroundMediaStage");
-    check(mediaStage && still->parent() == mediaStage && output->parent() == mediaStage,
-        "image and video share the same parallax stage");
-    auto* sink = output->property("videoSink").value<QVideoSink*>();
-    check(sink, "actual VideoOutput exposes its sink");
     until([&] { return still->property("status").toInt() == 1; });
     background->setProperty("prepareActive", true);
+    until([&] { return background->findChild<QObject*>("mainBackgroundVideoOutput"); });
+    QPointer<QObject> player = background->findChild<QObject*>("mainBackgroundPlayer");
+    auto* output = background->findChild<QQuickItem*>("mainBackgroundVideoOutput");
+    check(mediaStage && still->parent() == mediaStage && mediaStage->isAncestorOf(output),
+        "image and lazy video share the same parallax stage");
+    QPointer<QVideoSink> sink = output->property("videoSink").value<QVideoSink*>();
+    check(sink && player, "video mode creates a real player and VideoOutput sink on demand");
     QTest::qWait(20);
     check(!background->property("ready").toBool() && !still->property("visible").toBool(),
           "preloaded fallback image is not exposed while selected video is preparing");
@@ -112,6 +118,11 @@ int main(int argc, char** argv)
     sink->setVideoFrame(frame(qRgb(204, 34, 51)));
     until([&] { return background->property("ready").toBool(); });
     check(pointer->tracking(), "valid video frame enables shared parallax tracker");
+    const auto retainedOffset = pointer->offset();
+    background->setProperty("parallaxSuspended", true);
+    check(!pointer->tracking() && pointer->offset() == retainedOffset, "cover dragging suspends hidden parallax without recentering");
+    background->setProperty("parallaxSuspended", false);
+    check(pointer->tracking() && pointer->offset() == retainedOffset, "background resumes its retained offset after cover motion");
     background->setProperty("parallaxEnabled", false);
     check(!pointer->tracking() && mediaStage->width() == window->width(), "shared switch disables video tracking and overscan");
     background->setProperty("parallaxEnabled", true);
@@ -119,6 +130,14 @@ int main(int argc, char** argv)
     check(pointer->tracking() && output->property("width").toReal() == window->width() + 24,
         "video amplitude changes crop immediately without resetting frame readiness");
     check(background->property("ready").toBool(), "video parallax setting preserves startup readiness");
+    background->setProperty("playbackAllowed", false);
+    check(background->findChild<QObject*>("mainBackgroundPlayer") == player
+              && background->property("videoSink").value<QVideoSink*>() == sink
+              && background->property("ready").toBool(),
+          "minimizing retains the same video session, sink and ready frame");
+    background->setProperty("playbackAllowed", true);
+    check(background->findChild<QObject*>("mainBackgroundPlayer") == player,
+          "restoring resumes the retained session without media reconstruction");
     background->setProperty("parallaxPadding", 30);
     // QtMultimedia 的 VideoOutput 不支持此软件场景图；在这里检查真实 sink 门控，
     // 视频纹理的 D3D11 呈现留运行验收，软件像素仅验证底色/图片/透明路由。
@@ -131,10 +150,12 @@ int main(int argc, char** argv)
     check(background->property("selectedLayer").toString() == "Image" && background->property("ready").toBool(),
           "video timeout selects ready image fallback with bounded wait");
     check(window->grabWindow().pixelColor(3, 3) == QColor("#22bb44"), "fallback image is rendered");
-    sink->setVideoFrame(frame(qRgb(20, 20, 220)));
+    if (sink) sink->setVideoFrame(frame(qRgb(20, 20, 220)));
     QTest::qWait(20);
     check(background->property("selectedLayer").toString() == "Image" && window->grabWindow().pixelColor(3, 3) == QColor("#22bb44"),
           "late valid video cannot steal the chosen fallback after startup");
+    check(!sink && !player && !background->findChild<QObject*>("mainBackgroundVideoOutput"),
+          "failed video fallback actually destroys player, sink and output objects");
     background->setProperty("mode", "Image");
     background->setProperty("nativeReady", false);
     check(!background->property("ready").toBool(), "native style application is part of readiness");
@@ -177,6 +198,24 @@ int main(int argc, char** argv)
           "explicit DWM route does not pass through image/video");
     check(!pointer->tracking(), "DWM background never polls pointer");
     check(window->grabWindow().pixelColor(3, 3) == QColor("#663399"), "DWM route preserves intentional transparency");
+    for (int cycle = 0; cycle < 3; ++cycle) {
+        background->setProperty("videoTimeoutMs", 5000);
+        background->setProperty("dwmEnabled", false);
+        background->setProperty("mode", "Video");
+        until([&] { return background->property("videoSink").value<QVideoSink*>(); });
+        QPointer<QVideoSink> recreatedSink = background->property("videoSink").value<QVideoSink*>();
+        QPointer<QObject> recreatedPlayer = background->findChild<QObject*>("mainBackgroundPlayer");
+        check(!background->property("ready").toBool(), "new video session waits for its own first frame");
+        recreatedSink->setVideoFrame(frame(qRgb(30, 80, 180)));
+        until([&] { return background->property("ready").toBool(); });
+        if (cycle % 2) background->setProperty("dwmEnabled", true);
+        else background->setProperty("mode", "Image");
+        until([&] { return !recreatedSink && !recreatedPlayer; });
+        until([&] { return background->property("ready").toBool(); });
+        check(!background->findChild<QObject*>("mainBackgroundVideoOutput")
+                  && background->property("ready").toBool(),
+              "image and DWM retire native media objects and keep their own background ready");
+    }
     {
         // 使用 main.qml 的实际原生样式控制代码，只替换主题和原生 API 边界。
         QFile mainFile(QStringLiteral(APP_ROOT)+"/main.qml");

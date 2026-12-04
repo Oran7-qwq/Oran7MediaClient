@@ -31,6 +31,16 @@ int main(int argc, char** argv)
     check(lrc.currentLineIndex(2.200) == 1 && lrc.currentLineIndex(100) == 1, "seek and final lyric boundary");
     lrc.clear();
     check(!lrc.hasLyrics() && lrc.currentLineIndex(0) == -1, "clear releases previous lyrics");
+    check(lrc.parseContent(QStringLiteral("[00:01.00] \t\r\n[00:02.00]\n[00:03.00]\u3000\u00a0\n"
+                                         "[00:04.00]  First verse  \r\n[00:05.00] \t\n[00:06.000]Second verse\n")),
+          "lyrics parse with timestamped whitespace and CRLF");
+    check(lrc.lines().size() == 2 && lrc.lines()[0].text == "First verse"
+              && lrc.lines()[0].timestampMs == 4000 && lrc.lines()[1].timestampMs == 6000,
+          "empty timestamps and ASCII or Unicode whitespace never become lyric rows");
+    check(lrc.currentLineIndex(4.7) == 0, "a removed blank timestamp keeps the previous nonempty lyric active");
+    check(!lrc.parseContent(QStringLiteral("[00:01.00]\n[00:02.00]\t \n[00:03.00]\u3000\u00a0"))
+              && lrc.lines().isEmpty() && lrc.currentLineIndex(100) == -1,
+          "all-whitespace lyrics clear previous content and report no lyrics");
     // NIST SP 800-38A F.2.1 首个 AES-CBC 密文块，避免用实现自身生成预期值。
     const auto cipher = CryptoProvider::aesCbcEncrypt(QByteArray::fromHex("6bc1bee22e409f96e93d7e117393172a"),
                                                       QByteArray::fromHex("2b7e151628aed2a6abf7158809cf4f3c"),

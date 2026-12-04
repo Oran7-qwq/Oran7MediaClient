@@ -64,4 +64,8 @@ void Oran7TrackLibrary::replaceLikedTracks(const QVariantList& tracks) { liked()
 void Oran7TrackLibrary::clearLikedTracks() { liked()->replaceTracks({}); }
 void Oran7TrackLibrary::replaceSearchResults(const QVariantList& tracks) { search()->replaceTracks(tracks); }
 void Oran7TrackLibrary::clearSearchResults() { search()->replaceTracks({}); }
-void Oran7TrackLibrary::replaceRecommendations(const QVariantList& tracks) { recommendations()->replaceTracks(tracks); }
+void Oran7TrackLibrary::replaceRecommendations(const QVariantList& tracks)
+{
+    // 推荐队列硬上限；上游按 20 首一批补充，历史/待播窗口由 PlaybackViewModel 控制。
+    recommendations()->replaceTracks(tracks.mid(0, 100));
+}

@@ -82,7 +82,8 @@ P1 首批：播放领域状态通过 Client.playback 暴露，消息状态/时�
 | `msg_thread_` | `Oran7MediaPlayer.cpp:136` | `oran7mp_get_msg` → `Oran7PlaybackController::messageLoop` 静态循环；所属实例快照经共享邮箱排入 GUI，线程不捕获 Client/Controller |
 | `read_thread_` | `Oran7FFplayerCore.cpp:846` | `open_input`/`find_stream_info`/开组件/读包/seek/EOF |
 | `auddec.decoder_thread_` / `viddec.decoder_thread_` | `Oran7FFmpegDecoderCore.cpp:53-55` | 解码入 `sampq`/`pictq` |
-| `video_refresh_thread_` | `Oran7FFplayerCore.cpp:357` | ≤10ms 轮询做同步、取帧、回调 `OutputVideo` |
+| `video_refresh_thread_` | `Oran7FFplayerCore.cpp` `read_thread` | 仅 `video_stream >= 0` 时启动；≤10ms 轮询做同步、取帧、回调 `OutputVideo` |
+| `network_tick_thread_` | `Oran7FFplayerCore.cpp` `read_thread` | 仅纯音频网络流启动；20ms 维护缓冲状态，不进入视频刷新/解码路径 |
 | SDL 音频回调 | `SDL_OpenAudioDevice` | 重采样、Sonic、写设备、推进音频时钟 |
 | 后台销毁 | `Oran7Async` 池 | Controller 移交 Native unique_ptr 至后台闭包，暂停/短暂排空后释放；文件任务等退役计数归零 |
 

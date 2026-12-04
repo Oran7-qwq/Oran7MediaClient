@@ -29,53 +29,81 @@ bool Oran7HdrCompositor::prepare(QRhi* rhi, QRhiRenderTarget* target, float whit
     if (!rhi || rhi->backend() != QRhi::D3D11 || !target || target->pixelSize().isEmpty())
         return false;
     m_whiteScale = qBound(1.0f, whiteNits / 80.0f, 12.5f);
-    if (m_pipeline && m_rhi == rhi && m_target == target && m_size == target->pixelSize() &&
-        m_pipeline->sampleCount() == target->sampleCount() &&
-        m_descriptor->isCompatible(target->renderPassDescriptor()))
-        return true;
-    release();
+    if (m_rhi && m_rhi != rhi)
+        release();
     m_rhi = rhi;
     m_target = target;
     m_size = target->pixelSize();
-    m_copy.reset(rhi->newTexture(QRhiTexture::RGBA16F, m_size, 1));
-    m_sampler.reset(rhi->newSampler(QRhiSampler::Nearest, QRhiSampler::Nearest, QRhiSampler::None,
-                                    QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge));
-    if (!m_copy->create() || !m_sampler->create())
-        return false;
-    m_uniform.reset(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, 16));
-    if (!m_uniform->create())
-        return false;
-    m_bindings.reset(rhi->newShaderResourceBindings());
-    m_bindings->setBindings(
-        {QRhiShaderResourceBinding::sampledTexture(0, QRhiShaderResourceBinding::FragmentStage, m_copy.get(),
-                                                   m_sampler.get()),
-         QRhiShaderResourceBinding::uniformBuffer(1, QRhiShaderResourceBinding::FragmentStage, m_uniform.get())});
-    if (!m_bindings->create())
-        return false;
+    const auto fail = [this] { release(); return false; };
+    const QSize capacity = m_copy ? m_copy->pixelSize() : QSize();
+    // 单采样复制只写有效矩形，按 128px 档位预留容量；缩小到四分之一面积才回收。
+    // MSAA 的 ResolveSubresource 要求源/目标同尺寸，保留精确尺寸路径。
+    const bool multisample = target->sampleCount() > 1;
+    const QSize allocation = multisample ? m_size : QSize(((m_size.width() + 127) / 128) * 128,
+                                                           ((m_size.height() + 127) / 128) * 128);
+    if (!m_copy || (multisample && capacity != m_size) ||
+        m_size.width() > capacity.width() || m_size.height() > capacity.height() ||
+        (allocation != capacity &&
+         qint64(m_size.width()) * m_size.height() * 4 < qint64(capacity.width()) * capacity.height()))
+    {
+        m_bindings.reset();
+        m_copy.reset(rhi->newTexture(QRhiTexture::RGBA16F, allocation, 1));
+        if (!m_copy->create()) return fail();
+    }
+    if (!m_sampler)
+    {
+        m_sampler.reset(rhi->newSampler(QRhiSampler::Nearest, QRhiSampler::Nearest, QRhiSampler::None,
+                                        QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge));
+        if (!m_sampler->create()) return fail();
+    }
+    if (!m_uniform)
+    {
+        m_uniform.reset(rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, 16));
+        if (!m_uniform->create()) return fail();
+    }
+    if (!m_bindings)
+    {
+        m_bindings.reset(rhi->newShaderResourceBindings());
+        m_bindings->setBindings(
+            {QRhiShaderResourceBinding::sampledTexture(0, QRhiShaderResourceBinding::FragmentStage, m_copy.get(),
+                                                       m_sampler.get()),
+             QRhiShaderResourceBinding::uniformBuffer(1, QRhiShaderResourceBinding::FragmentStage, m_uniform.get())});
+        if (!m_bindings->create()) return fail();
+        if (m_pipeline) m_pipeline->setShaderResourceBindings(m_bindings.get());
+    }
+    if (m_pipeline && m_pipeline->sampleCount() == target->sampleCount() &&
+        m_descriptor->isCompatible(target->renderPassDescriptor()))
+        return true;
+    m_pipeline.reset();
     const auto vertex = shader(":/shaders/hdrComposite.vert.qsb");
     const auto fragment = shader(":/shaders/hdrComposite.frag.qsb");
     if (!vertex.isValid() || !fragment.isValid())
-        return false;
+        return fail();
     m_descriptor.reset(target->renderPassDescriptor()->newCompatibleRenderPassDescriptor());
     m_pipeline.reset(rhi->newGraphicsPipeline());
     m_pipeline->setShaderStages({{QRhiShaderStage::Vertex, vertex}, {QRhiShaderStage::Fragment, fragment}});
     m_pipeline->setShaderResourceBindings(m_bindings.get());
     m_pipeline->setRenderPassDescriptor(m_descriptor.get());
     m_pipeline->setSampleCount(target->sampleCount());
-    return m_pipeline->create();
+    if (!m_pipeline->create()) return fail();
+    return true;
 }
 bool Oran7HdrCompositor::render(QRhiCommandBuffer* cb, QRhiTexture* source)
 {
     if (!cb || !m_pipeline)
         return false;
     auto* uniforms = m_rhi->nextResourceUpdateBatch();
-    const float values[4] = {m_whiteScale, 0, 0, 0};
+    const auto capacity = m_copy->pixelSize();
+    const float values[4] = {m_whiteScale, float(m_size.width()) / capacity.width(),
+                            float(m_size.height()) / capacity.height(), 0};
     uniforms->updateDynamicBuffer(m_uniform.get(), 0, sizeof(values), values);
     cb->resourceUpdate(uniforms);
     if (source)
     {
         auto* updates = m_rhi->nextResourceUpdateBatch();
-        updates->copyTexture(m_copy.get(), source);
+        QRhiTextureCopyDescription copy;
+        copy.setPixelSize(m_size);
+        updates->copyTexture(m_copy.get(), source, copy);
         cb->resourceUpdate(updates);
     }
     else
@@ -102,7 +130,10 @@ bool Oran7HdrCompositor::render(QRhiCommandBuffer* cb, QRhiTexture* source)
         if (m_target->sampleCount() > 1)
             context->ResolveSubresource(destination, 0, backBuffer.Get(), 0, DXGI_FORMAT_R16G16B16A16_FLOAT);
         else
-            context->CopyResource(destination, backBuffer.Get());
+        {
+            const D3D11_BOX box{0, 0, 0, UINT(m_size.width()), UINT(m_size.height()), 1};
+            context->CopySubresourceRegion(destination, 0, 0, 0, 0, backBuffer.Get(), 0, &box);
+        }
         cb->endExternal();
     }
     cb->beginPass(m_target, Qt::transparent, {1.0f, 0});

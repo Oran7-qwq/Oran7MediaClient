@@ -176,28 +176,37 @@ bool D3D11VideoRenderNode::uploadCpuFrameToRgba(AVFrame* cur, bool rgbFallback)
     const bool highPrecision = m_color.bitDepth > 8 || m_color.transfer != 0;
     const auto destination = planar ? (highPrecision ? AV_PIX_FMT_P016LE : AV_PIX_FMT_NV12)
                                     : (highPrecision ? AV_PIX_FMT_RGBA64LE : AV_PIX_FMT_BGRA);
-    m_swsCtx = sws_getCachedContext(m_swsCtx, w, h, source, w, h, destination, SWS_BILINEAR, nullptr, nullptr, nullptr);
-    if (!m_swsCtx)
-        return false;
-    // swscale 只整理像素/矩阵和范围，不承担 PQ/HLG 色调映射，避免提前截断高光。
-    int matrix = m_color.kr == 0.2627f ? SWS_CS_BT2020 : m_color.kr == 0.299f ? SWS_CS_ITU601 : SWS_CS_ITU709;
-    const int* table = sws_getCoefficients(matrix);
-    sws_setColorspaceDetails(m_swsCtx, table, m_color.fullRange, table, planar ? m_color.fullRange : 1, 0, 1 << 16,
-                             1 << 16);
-    if (!m_cpuFrame || m_cpuFrame->width != w || m_cpuFrame->height != h || m_cpuFrame->format != destination)
+    AVFrame* upload = cur;
+    // 像素布局已经可直接上传时，不再先经 swscale 复制整帧。负步长/格式转换仍走原回退。
+    // UpdateSubresource 返回前已接管 CPU 数据，源帧由本次 prepare 的 packet 保持存活。
+    const bool direct = source == destination && cur->data[0] && cur->linesize[0] > 0 &&
+                        (!planar || (cur->data[1] && cur->linesize[1] > 0));
+    if (!direct)
     {
-        m_cpuFrame.reset(av_frame_alloc());
-        if (!m_cpuFrame)
+        m_swsCtx = sws_getCachedContext(m_swsCtx, w, h, source, w, h, destination, SWS_BILINEAR, nullptr, nullptr, nullptr);
+        if (!m_swsCtx)
             return false;
-        m_cpuFrame->format = destination;
-        m_cpuFrame->width = w;
-        m_cpuFrame->height = h;
-        if (av_frame_get_buffer(m_cpuFrame.get(), 32) < 0)
+        // swscale 只整理像素/矩阵和范围，不承担 PQ/HLG 色调映射，避免提前截断高光。
+        int matrix = m_color.kr == 0.2627f ? SWS_CS_BT2020 : m_color.kr == 0.299f ? SWS_CS_ITU601 : SWS_CS_ITU709;
+        const int* table = sws_getCoefficients(matrix);
+        sws_setColorspaceDetails(m_swsCtx, table, m_color.fullRange, table, planar ? m_color.fullRange : 1, 0, 1 << 16,
+                                 1 << 16);
+        if (!m_cpuFrame || m_cpuFrame->width != w || m_cpuFrame->height != h || m_cpuFrame->format != destination)
+        {
+            m_cpuFrame.reset(av_frame_alloc());
+            if (!m_cpuFrame)
+                return false;
+            m_cpuFrame->format = destination;
+            m_cpuFrame->width = w;
+            m_cpuFrame->height = h;
+            if (av_frame_get_buffer(m_cpuFrame.get(), 32) < 0)
+                return false;
+        }
+        if (!m_cpuFrame->data[0] ||
+            sws_scale(m_swsCtx, cur->data, cur->linesize, 0, h, m_cpuFrame->data, m_cpuFrame->linesize) != h)
             return false;
+        upload = m_cpuFrame.get();
     }
-    if (!m_cpuFrame->data[0] ||
-        sws_scale(m_swsCtx, cur->data, cur->linesize, 0, h, m_cpuFrame->data, m_cpuFrame->linesize) != h)
-        return false;
     m_yuv = planar;
     m_yuv16 = planar && highPrecision;
     if (planar)
@@ -225,8 +234,8 @@ bool D3D11VideoRenderNode::uploadCpuFrameToRgba(AVFrame* cur, bool rgbFallback)
                 return false;
             m_importDirty = true;
         }
-        m_ctx->UpdateSubresource(m_rgbaTex.Get(), 0, nullptr, m_cpuFrame->data[0], m_cpuFrame->linesize[0], 0);
-        m_ctx->UpdateSubresource(m_chromaTex.Get(), 0, nullptr, m_cpuFrame->data[1], m_cpuFrame->linesize[1], 0);
+        m_ctx->UpdateSubresource(m_rgbaTex.Get(), 0, nullptr, upload->data[0], upload->linesize[0], 0);
+        m_ctx->UpdateSubresource(m_chromaTex.Get(), 0, nullptr, upload->data[1], upload->linesize[1], 0);
     }
     else
     {
@@ -239,14 +248,14 @@ bool D3D11VideoRenderNode::uploadCpuFrameToRgba(AVFrame* cur, bool rgbFallback)
             std::vector<qfloat16> pixels(size_t(w) * h * 4);
             for (int y = 0; y < h; ++y)
             {
-                const auto* row = reinterpret_cast<const uint16_t*>(m_cpuFrame->data[0] + y * m_cpuFrame->linesize[0]);
+                const auto* row = reinterpret_cast<const uint16_t*>(upload->data[0] + y * upload->linesize[0]);
                 for (int x = 0; x < w * 4; ++x)
                     pixels[size_t(y) * w * 4 + x] = qfloat16(float(row[x]) / 65535.0f);
             }
             m_ctx->UpdateSubresource(m_rgbaTex.Get(), 0, nullptr, pixels.data(), w * 8, 0);
         }
         else
-            m_ctx->UpdateSubresource(m_rgbaTex.Get(), 0, nullptr, m_cpuFrame->data[0], m_cpuFrame->linesize[0], 0);
+            m_ctx->UpdateSubresource(m_rgbaTex.Get(), 0, nullptr, upload->data[0], upload->linesize[0], 0);
     }
     m_sourceSize = QSize(w, h);
     return true;
@@ -463,10 +472,26 @@ D3D11VideoRenderNode::Oran7RenderPass* D3D11VideoRenderNode::preparePass()
     {
         if (pass->target == target && pass->samples == target->sampleCount() &&
             pass->descriptor->isCompatible(descriptor))
+        {
+            pass->lastFrame = m_frameSerial;
             return pass.get();
+        }
+    }
+    // 缩放离屏层会替换 render target，但不改变管线布局。复用前一帧的兼容槽位，
+    // 不能复用本帧已使用的槽位，否则主画面/离屏 pass 的 uniform 会互相覆盖。
+    for (auto& pass : m_passes)
+    {
+        if (pass->lastFrame != m_frameSerial && pass->samples == target->sampleCount() &&
+            pass->descriptor->isCompatible(descriptor))
+        {
+            pass->target = target;
+            pass->lastFrame = m_frameSerial;
+            return pass.get();
+        }
     }
     auto pass = std::make_unique<Oran7RenderPass>();
     pass->target = target;
+    pass->lastFrame = m_frameSerial;
     pass->samples = target->sampleCount();
     pass->descriptor.reset(descriptor->newCompatibleRenderPassDescriptor());
     pass->uniform.reset(m_rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(UbufData)));

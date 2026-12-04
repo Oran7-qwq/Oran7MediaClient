@@ -3,6 +3,7 @@
 
 #include <QJsonObject>
 #include <QObject>
+#include <QPointer>
 #include <QProcess>
 #include <QString>
 
@@ -43,6 +44,7 @@ public:
     Q_ENUM(WebLoginState)
 
     explicit WebLoginController(NcmSession* session, NcmUserApi* userApi, QObject* parent = nullptr);
+    WebLoginController(NcmSession* session, NcmUserApi* userApi, QString browserExecutable, QObject* parent = nullptr);
 
     Q_INVOKABLE void start();    // 幂等：活跃状态忽略
     Q_INVOKABLE void cancel();   // 关浏览器、断连接，回 Idle
@@ -76,6 +78,8 @@ private:
 
     void setState(WebLoginState s);
     void setStatus(const QString& t);
+    bool waitingForBrowser() const;
+    void retryBrowserProbe();
     void sendCdp(int id, const QString& method, const QJsonObject& params);
     void handleCookies(const QJsonArray& cookies);
     void verifyAndFinish();
@@ -84,8 +88,10 @@ private:
 
     NcmSession* m_session = nullptr;
     NcmUserApi* m_userApi = nullptr;
+    const QString m_browserExecutable;
     QProcess* m_browser = nullptr;
     QNetworkAccessManager* m_nam = nullptr;
+    QPointer<QNetworkReply> m_probeReply;
     QWebSocket* m_ws = nullptr;
     QTimer* m_probeTimer = nullptr;
     QTimer* m_cookieTimer = nullptr;
@@ -95,7 +101,6 @@ private:
     int m_port = 0;
     int m_cmdId = 0;
     int m_cookieCmdId = 0;
-    QString m_wsUrl;
     QString m_tempProfileDir;
     quint64 m_accountRequestId = 0;
     bool m_captured = false;

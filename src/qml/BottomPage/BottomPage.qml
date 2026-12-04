@@ -8,129 +8,183 @@ import LyricsModel 1.0
 
 import Oran7UI.Impl
 
-Rectangle{
+Item{
     id:root
 
     property alias visibleOpacity: musicPlayControls.visibleOpacity
-    color: "transparent"
+    property bool expanded: true
+    property var preferences: null
+    property bool sessionPinned: false
+    readonly property bool pinned: preferences ? preferences.musicBottomPinned : sessionPinned
+    property real expandedWidth: 840
+    property bool islandOpen: false
+    property Item lyricsOverlayHost: null
+    property Item lyricsWindowMinimizeButton: null
+    readonly property bool lyricsOverlayVisible: animatedWindow_LyricsWin.visible
+    readonly property bool coverOccludesMain: animatedWindow_LyricsWin.visible && !animatedWindow_LyricsWin.isAnimating
+        && animatedWindow_LyricsWin.state === "fullscreenState" && lyricsWorkspace.coverOccludesBelow
+    readonly property bool coverMoving: coverOccludesMain && lyricsWorkspace.coverMoving
+    readonly property alias lyricsOverlayZ: animatedWindow_LyricsWin.z
+    readonly property alias compactWidth: musicPlayControls.compactWidth
+    readonly property alias dockPressed: dockDrag.pressed
+    readonly property bool dockPointerCaptured: dockDrag.pressed || dockPointerBlocker.pressed
+    readonly property bool interacting: musicPlayControls.interacting
+    property bool recommendationQueueOpen: false
+    signal recommendationQueueClicked()
+    signal dockDragStarted(real sceneX)
+    signal dockDragMoved(real sceneX)
+    signal dockDragEnded()
 
     // 灵动岛开关信号（转发自内部播放控制组件的 islandClicked）
     signal islandClicked
     // 桌面歌词悬浮窗开关信号（转发自内部播放控制组件的 floatingLyricsClicked）
     signal floatingLyricsClicked
 
+    // 标题栏的可点击范围跟随歌词浮层显示状态，避免内部控件切换焦点时反复变化。
+    Binding {
+        target: BasicConfig
+        property: "__GUITOP__TUNNEL__WIDTH__"
+        value: root.lyricsOverlayVisible ? 300 : 260
+    }
+
+    function closeLyricsWindow() {
+        if (animatedWindow_LyricsWin.isAnimating || !animatedWindow_LyricsWin.visible
+                || animatedWindow_LyricsWin.state !== "fullscreenState") return
+        animatedWindow_LyricsWin.isAnimating = true
+        animatedWindow_LyricsWin.state = "iconState"
+    }
+
+    function toggleLyricsWindow() {
+        if (animatedWindow_LyricsWin.isAnimating) return
+        if (animatedWindow_LyricsWin.visible && animatedWindow_LyricsWin.state === "fullscreenState")
+            closeLyricsWindow()
+        else
+            animatedWindow_LyricsWin.open(musicIconItem)
+    }
+
+    // 控件优先接收事件，播放栏剩余区域拦住背景手势。
+    Oran7BottomDockPointerArea {
+        id: dockPointerBlocker
+        anchors.fill: parent
+    }
+
     //播放控制内容区域
     Oran7MusicPlayControls{
         id:musicPlayControls
+        enhancedProgressTrack: true
+        showPinButton: true
+        pinned: root.pinned
+        onPinClicked: {
+            if (root.preferences) root.preferences.selectMusicBottomPinned(!root.pinned)
+            else root.sessionPinned = !root.sessionPinned
+        }
         anchors.fill: parent
-        onAlbumCoverClicked: animatedWindow_LyricsWin.open(musicIconItem)
+        expanded: root.expanded
+        expandedWidth: root.expandedWidth
+        islandOpen: root.islandOpen
+        showRecommendationQueue: root.visibleOpacity > 0
+        recommendationQueueOpen: root.recommendationQueueOpen
+        onRecommendationQueueClicked: root.recommendationQueueClicked()
+        albumCoverInteractionBlocked: animatedWindow_LyricsWin.isAnimating
+        onAlbumCoverClicked: root.toggleLyricsWindow()
         onLyricsButtonClicked: animatedWindow_LyricsWin.open(musicIconItem)
         onIslandClicked: root.islandClicked()
         onFloatingLyricsClicked: root.floatingLyricsClicked()
+    }
+
+    // 曲目信息区可拖动，封面和进度条继续接收各自的操作。
+    Oran7BottomDockPointerArea {
+        id: dockDrag
+        anchors.left: parent.left
+        anchors.leftMargin: 76
+        anchors.verticalCenter: parent.verticalCenter
+        width: musicPlayControls.metadataWidth
+        height: 44
+        canDragDock: true
+        enabled: root.expanded && !root.interacting
+        onDockDragStarted: sceneX => root.dockDragStarted(sceneX)
+        onDockDragMoved: sceneX => root.dockDragMoved(sceneX)
+        onDockDragEnded: root.dockDragEnded()
     }
 
     // 提供给 animatedWindow_LyricsWin.open() 的定位参考项
     Item {
         id: musicIconItem
         anchors.left: parent.left
-        anchors.leftMargin: 30
+        anchors.leftMargin: 16
         anchors.verticalCenter: parent.verticalCenter
-        width: 50
-        height: 50
+        width: 48
+        height: 48
     }
 
     //全屏歌词窗口
     Oran7AnimatedWindow{
         id: animatedWindow_LyricsWin
         buttonColor: "#20FFFFFF"
-        fullscreenColor: "#20FFFFFF"
-        maxTiltAngle: 30
+        // 独立的实色底板覆盖原生窗口新尺寸，背景采样暂缺时仍保持完整覆盖。
+        fullscreenColor: "#201e29"
+        maxTiltAngle: 0
         animDuration: 400
         showCloseButton: false  // 使用自定义关闭按钮，不显示内置的
+        stableContentGeometry: true
 
-        // 挂到 mainWindow 的 contentItem 上，使全屏展开覆盖整个窗口
-        Component.onCompleted: {
-            var win = Window.window;
-            if (win && win.contentItem)
-                parent = win.contentItem;
-        }
+        // 与播放栏宿主处于同一层级，由主界面安排两者的叠放顺序。
+        parent: root.lyricsOverlayHost ?? (root.Window.window ? root.Window.window.contentItem : null)
 
-        // 复用主窗口的共享背景源（视频/静态图一体），保证动态背景全局只解码一份；
-        // 自身仍是独立副本，避免模糊源引用 mainWindow 本身导致关闭时闪烁
-        ShaderEffectSource {
-            id: lyricsWinBackground
-            width: root.Window.window ? root.Window.window.width : 0
-            height: root.Window.window ? root.Window.window.height : 0
-            sourceItem: BasicConfig.backgroundVideoSource
-            live: true
-        }
-        Oran7BlurCard {
+        // 固定尺寸采样纹理在打开时持续跟随视差，不在动画末尾突然追赶鼠标。
+        // 关闭与原生窗口拉伸期间仍复用画面；视频继续共用原解码。
+        Oran7LyricsBackdrop {
             anchors.fill: parent
-            blurSource: lyricsWinBackground
-            themeColor: "#04FFFFFF"
+            visible: lyricsWorkspace.currentIndex === 0 || lyricsWorkspace.pageTransitioning || animatedWindow_LyricsWin.isAnimating
+            backgroundSource: BasicConfig.backgroundVideoSource
+            renderingActive: animatedWindow_LyricsWin.visible && lyricsWorkspace.currentIndex === 0
+            transitionActive: (animatedWindow_LyricsWin.isAnimating && animatedWindow_LyricsWin.state !== "fullscreenState")
+                || animatedWindow_LyricsWin.contentGeometryPending
+            themeColor: Qt.alpha(Oran7Theme.Oran7MusicLyricsWindow.backgroundColor ?? "#ffffff",
+                                 Oran7Theme.Oran7MusicLyricsWindow.backgroundOpacity ?? 0.02)
             blurEnabled:Oran7Theme.Oran7MusicLyricsWindow.blurEffectEnabled
             saturation:Oran7Theme.Oran7MusicLyricsWindow.saturation
             brightness:Oran7Theme.Oran7MusicLyricsWindow.brightness
             contrast:Oran7Theme.Oran7MusicLyricsWindow.contrast
-            Oran7BlurCard{
-                width: 40
-                height: width
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.margins: 20
-                themeColor: "#04FFFFFF"
-                blurSource: lyricsWinBackground
-                borderWidth: 2
-                borderRadius: 10
-                Image{
-                    id:downImage
-                    anchors.fill: parent
-                    scale:0.8
-                    source: "qrc:/image/mingcute_arrows-down-fill.png"
-                    layer.enabled: true
-                    layer.effect: ColorOverlay{
-                        source:downImage
-                        color:Oran7Theme.Oran7MainGUI.themeColor
-                    }
-                }
-                MouseArea{
-                    anchors.fill: parent
-                    onClicked: {
-                        if (animatedWindow_LyricsWin.isAnimating) return;
-                        animatedWindow_LyricsWin.isAnimating = true;
-                        animatedWindow_LyricsWin.state = "iconState";
-                    }
-                }
+            // 全屏歌词背景铺满窗口，不绘制外沿描边。
+            borderWidth: 0
+        }
+        // 舞台与低分辨率背景是同级项，歌词、按钮保持原分辨率。
+        Oran7LyricsWorkspace {
+            id: lyricsWorkspace
+            anchors.fill: parent
+            windowMinimizeButton: root.lyricsWindowMinimizeButton
+            blurSource: BasicConfig.backgroundVideoSource
+            songTitle: BasicConfig.currentMediaName
+            artist: BasicConfig.currentMediaArtistAuthor
+            songIdentity: BasicConfig.currentMediaFilePath
+            currentTrack: Client.playback.currentTrack
+            playbackPlaying: BasicConfig.globalPlayingFocus === BasicConfig.globalPlayer_MusicPlayerIndex
+                             && Client.playback.playing
+            playbackOpening: BasicConfig.globalPlayingFocus === BasicConfig.globalPlayer_MusicPlayerIndex
+                             && Client.playback.active && !Client.playback.playing
+            preferredCoverModel: Client.musicQueue.model
+            sourceModels: {
+                const tracks = Client.tracks
+                if (Client.musicQueue.owner === "recommendation")
+                    return [tracks.recommendations, tracks.integrated, tracks.liked, tracks.local, tracks.search]
+                if (Client.musicQueue.owner === "qqmusic")
+                    return [tracks.qqLiked, tracks.qqSearch, tracks.integrated, tracks.local]
+                if (Client.musicQueue.owner === "search")
+                    return [tracks.search, tracks.liked, tracks.integrated, tracks.local]
+                return [tracks.integrated, tracks.local, tracks.liked, tracks.search, tracks.qqLiked, tracks.qqSearch]
             }
-            // 歌词显示组件
-            Oran7LyricsView {
-                id: lyricsView
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.bottom: inner_musicPlayControls.top
-                anchors.topMargin: 70
-                anchors.bottomMargin: 20
-
-                hightLight_LyricsColor: Oran7Theme.Oran7MusicLyricsWindow["textColorBase-4"]
-                deepLight_LyricsColor: Oran7Theme.Oran7MusicLyricsWindow["textColorBase-7"]
-                hightLight_LyricsFontSize: Oran7Theme.Oran7MusicLyricsWindow["textSizeBase-3"]
-                deepLight_LyricsFontSize: Oran7Theme.Oran7MusicLyricsWindow["textSizeBase-1"]
-            }
-            Oran7MusicPlayControls{
-                id:inner_musicPlayControls
-                width:root.width
-                height: root.height
-                anchors.bottom: parent.bottom
-                //anchors.bottomMargin: 7
-                anchors.left: parent.left
-                anchors.leftMargin: 7
-                onAlbumCoverClicked: {
-                    if (animatedWindow_LyricsWin.isAnimating) return;
-                    animatedWindow_LyricsWin.isAnimating = true;
-                    animatedWindow_LyricsWin.state = "iconState";
-                }
-            }
+            accentColor: Oran7Theme.Oran7MainGUI.themeColor
+            lyricColor: Oran7Theme.Oran7MusicLyricsWindow["textColorBase-6"]
+            secondaryLyricColor: Oran7Theme.Oran7MusicLyricsWindow["textColorBase-4"]
+            activeFontSize: Math.round(Math.max(28, Math.min(48, width / 25,
+                Oran7Theme.Oran7MusicLyricsWindow["textSizeBase-3"] * 1.5)))
+            restingFontSize: Math.round(activeFontSize * 0.74)
+            bottomClearance: Math.max(100, root.height + 40)
+            presentationActive: animatedWindow_LyricsWin.visible && !animatedWindow_LyricsWin.isAnimating
+            onCloseRequested: root.closeLyricsWindow()
+            onTrackActivated: (model, index) => Client.musicQueue.activate(model, index)
+            onTogglePlaybackRequested: Client.musicQueue.toggleCurrent()
         }
     }
 }

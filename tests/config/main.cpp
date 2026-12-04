@@ -1,6 +1,7 @@
 #include "Oran7AppConfigManager.h"
 #include "Oran7ConfigKeys.h"
 #include "Oran7ConfigBinding.h"
+#include "Oran7UiPreferences.h"
 #include "Oran7MediaInfoReader.h"
 #include "Oran7NetworkSongResolver.h"
 #include <QGuiApplication>
@@ -80,6 +81,8 @@ int main(int argc,char** argv) {
     auto typed=Oran7AppConfig::fromJson(normalized);
     check(typed.window.width==1440&&typed.window.height==680&&typed.window.x==-1440&&typed.window.y==200,"partial geometry deep merge and negative monitor position");
     check(typed.capture.fps==120&&typed.capture.drawMouse&&typed.player.volume==73,"preserve valid user settings");
+    check(typed.appearance.musicBottomDock == 1, "old config defaults to the center dock");
+    check(!typed.appearance.musicBottomPinned, "old config defaults to an unpinned music bar");
     check(typed.lastMedia.isVip&&typed.auth.netease.musicU=="fixture-secret"&&typed.auth.bilibili.sessdata=="fixture-bili","VIP migration and credential preservation");
     check(typed.toJson()==normalized,"unknown root/nested keys and opaque list rows preserved");
     typed.player.volume=31;typed.capture={3,144,false,false};typed.auth.netease={"new-U","new-csrf","昵称"};
@@ -108,6 +111,40 @@ int main(int argc,char** argv) {
     check(repaired.player.volume==25&&repaired.recentFilesMaxCount==10&&repaired.recentFiles==QStringList({"a","b"}),"volume and recent files schema");
     check(repaired.appearance.themeProfile=="profile-default"&&repaired.auth.netease.musicU.isEmpty(),"invalid profile/auth types use defaults");
     check(Oran7AppConfig::normalize({{"window",QJsonArray{1}},{"screen_capture",false}},defaults,&second,&error)&&second.value("window")==defaults.value("window"),"invalid group types replaced");
+    {
+        const auto dockPath = directory.filePath("music-bottom-dock.json");
+        Oran7AppConfigManager config(dockPath, defaults);
+        Oran7UiPreferences preferences(config);
+        check(preferences.musicBottomDock() == 1, "first launch starts at the center dock");
+        for (const int dock : {0, 2, 1}) {
+            check(preferences.selectMusicBottomDock(dock), "saving each dock succeeds");
+            Oran7AppConfigManager reloaded(dockPath, defaults);
+            check(reloaded.snapshot().appearance.musicBottomDock == dock,
+                  "a new config manager restores the saved dock");
+        }
+        check(!preferences.selectMusicBottomDock(3) && preferences.musicBottomDock() == 1,
+              "an invalid dock cannot replace the saved dock");
+        check(!preferences.musicBottomPinned(), "first launch starts with the music bar unpinned");
+        for (const bool pinned : {true, false, true}) {
+            check(preferences.selectMusicBottomPinned(pinned), "saving the pin state succeeds");
+            Oran7AppConfigManager reloaded(dockPath, defaults);
+            Oran7UiPreferences restored(reloaded);
+            check(restored.musicBottomPinned() == pinned && restored.musicBottomDock() == 1,
+                  "restarting restores the pin state and preserves the saved dock");
+        }
+    }
+    {
+        const auto pinPath = directory.filePath("pin-save-failure.json");
+        Oran7AppConfigManager config(pinPath, defaults);
+        Oran7UiPreferences preferences(config);
+        QFile::remove(pinPath);
+        QDir().mkdir(pinPath);
+        check(!preferences.selectMusicBottomPinned(true) && !preferences.musicBottomPinned()
+                  && !preferences.lastError().isEmpty(),
+              "a failed pin save rolls back the visible preference");
+        QDir().rmdir(pinPath);
+        check(preferences.selectMusicBottomPinned(true), "pin saving can retry after a failed commit");
+    }
     {
         Oran7AppConfigManager config(path,defaults);
         check(config.loadConfig()&&config.isWritable()&&json(path)==defaults,"first run creates normalized config atomically");

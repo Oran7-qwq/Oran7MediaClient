@@ -9,103 +9,31 @@ import Client 1.0
 
 Item {
     id: root
-    anchors.left: parent.left
-    anchors.leftMargin: 0
-    anchors.top: parent.top
-    anchors.topMargin: 14
     clip: true
 
     //====================   define Properties    =====================//
 
-    property string pageName: ""
+    property string __stack__: "IntegratedMusicStack"
+    property real bottomOverlayInset: 0
 
-    // 获取mainWindow
-    function findMainWindow() {
-        return BasicConfig.mainWindow;
-    }
-
-    property var stackView_rootItemContainer: root //包含此组件的外部作为stackViewItem的根项
-    property var mainWindow: null
-
-    // ==================== StackView 活动状态检测 ====================//
-    property bool isActive: false
-    property var _myStackView: null
-
-    function findAndSetupStackView() {
-        if (StackView.view) {
-            _myStackView = StackView.view;
-        } else {
-            var parent = root.parent;
-            var depth = 0;
-            while (parent && depth < 20) {
-                if (typeof parent.push === "function" && typeof parent.pop === "function") {
-                    _myStackView = parent;
-                    break;
-                }
-                parent = parent.parent;
-                depth++;
-            }
-        }
-
-        if (_myStackView) {
-            _myStackView.currentItemChanged.connect(updateActiveState);
-            updateActiveState();
-        }
-    }
-
-    function updateActiveState() {
-        if (!_myStackView || !_myStackView.currentItem) {
-            root.isActive = false;
-            return;
-        }
-
-        root.isActive = (_myStackView.currentItem === root.stackView_rootItemContainer);
-        if (root.isActive) {
-            //Page被激活 -> touch 业务
-            root.activeResponseTask()
-        }
-    }
-
-    //Page被激活 -> touch 业务
-    function activeResponseTask(){
-        // 页面激活同步：当前播放歌曲在当前页签列表则聚焦正确索引，否则重置 -1
-        // 网络歌优先按 songId 定位（filepath 是临时地址，VIP 收藏不存 url）
-        var idx = localMusciStack_playlistView.indexForCurrentPlaying();
-        localMusciStack_playlistView.curSelectingIndex = idx;
-        localMusciStack_playlistView.curPlayingIndex = BasicConfig.isPlaying ? idx : -1;
-        localMusciStack_playlistView.animateItemsFromIndex(0)
-    }
-
-    Component.onCompleted: {
-        Qt.callLater(findAndSetupStackView);
-
-        // 延迟执行，确保BasicConfig.mainWindow已设置
-        Qt.callLater(function() {
-            mainWindow = findMainWindow();
-
-            // 检查blurSource状态
-            if(localMusciStack_playlistView.enableListBlurEffect && !localMusciStack_playlistView.blurSource){
-                console.warn("Warning: blurSource is null. mainWindow:", mainWindow);
-            }
-        });
-    }
-
-    Component.onDestruction: {
-        if (_myStackView) {
-            _myStackView.currentItemChanged.disconnect(updateActiveState);
-        }
+    readonly property bool isActive: StackView.status === StackView.Active
+    readonly property bool presentationReady: localMusciStack_playlistView.presentationReady
+    StackView.onActivated: {
+        localMusciStack_playlistView.syncIndicesToCurrentMedia()
     }
 
     //=======================  Ui  ====================//
 
     Oran7MusicPlaylistView {
         id: localMusciStack_playlistView
+        entryPageActive: root.isActive
         anchors.fill: root
+        anchors.topMargin: 14
+        bottomOverlayInset: root.bottomOverlayInset
 
         leftMargin: 33
 
         enableListBlurEffect: false
-        blurSource: root.mainWindow ? root.mainWindow.__Oran7WindowBackGround__ : null
 
 
         //初始化属性

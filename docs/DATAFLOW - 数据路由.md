@@ -170,8 +170,8 @@ BasicConfig.fetchNeteaseLikedSongs()
 
 | 用户动作 | QML 入口 | C++ 门面 | 内核 |
 |---|---|---|---|
-| 播本地歌 | `LocalMusicStack.dealClicked` | `Client.playNetworkSong` | `Oran7MediaPlayer` |
-| 播网络歌 | `SearchMusicStack.dealClicked` | `Client.playNetworkSong` | `NcmSongApi` + `Oran7MediaPlayer` |
+| 播本地歌 | `Oran7IntegratedMusicStack` | `Client.musicQueue.activate` | `Oran7MediaPlayer` |
+| 播网易云歌曲 | `Oran7NetEaseMusicStack` | `Client.musicQueue.activate` | `NcmSongApi` + `Oran7MediaPlayer` |
 | 播直播 | `VideoPlayerStack` | `Client.requestPlayVideo` | `BilibiliRoomAddressCatch` + `Oran7MediaPlayer` |
 | 弹幕 | `VideoPlayerStack` | `BilibiliDanmakuClient`（直接 QML 类型） | WebSocket + brotli |
 | 开始录制 | `ScreenCaptureStack` | `Client.screenCapture().startRecording()` | 采集→编码→封装/推流 |
@@ -179,7 +179,7 @@ BasicConfig.fetchNeteaseLikedSongs()
 | 登录网易云 | 登录弹窗 | `NcmWebLogin.start` | CDP + curl |
 | 登录 B 站 | `BilibiliLoginPopup` | `BilibiliAuthManager.startLogin` | QNAM + 轮询 |
 | 改主题 | 设置窗 | `Oran7Theme.save*Token` | 主题引擎 |
-| 搜索 | `SearchMusicStack` | `Oran7AsyncManager.run("musicSearch")` | 线程池 + curl |
+| 搜索网易云歌曲 | `Oran7NetEaseMusicStack` | `Oran7AsyncManager.run("musicSearch")` | 线程池 + curl |
 
 ## P1-3 列表路由更新（2026-10-24）
 
@@ -197,7 +197,7 @@ BasicConfig.fetchNeteaseLikedSongs()
 
 `musicQueue.selectRecommendation` 校验登录/种子，提交推荐意图并导航到网易云页的「推荐队列」页签。心动仍走 intelligence/list；其余走 WEAPI radio/get，不依赖当前歌曲或喜欢歌单 ID。后台沿用 CloudMusicService 的账号/请求代际和 Network 池；请求只携带值快照，模式切换、停止、视频播放和账号变化取消旧结果。
 
-`m_roam` 是队列顺序与回听游标的权威，`Client.tracks.recommendations` 是其只读模型投影，和搜索/喜欢模型分离。批次/当前队列按 64 位 songId 去重，每批最多接受 20 首；保留最近两首回听，半队列预取。收藏/整合成员状态共用 TrackLibrary 索引。手动点击推荐行按 ID 更新游标；手动点击普通列表退出推荐并恢复普通播放顺序。切换页签/浏览页面本身不会停止推荐，切到视频仍取消音乐会话。
+`m_roam` 是队列顺序与回听游标的权威，`Client.tracks.recommendations` 是其只读模型投影，和搜索/喜欢模型分离。批次/当前队列按 64 位 songId 去重，每批最多接受 20 首；队列硬上限 100 首，由最近 75 首历史和最多 25 首待播组成，待播低于 5 首时再请求一批 20 首，整批保留而不是只截取 1 首。收藏/整合成员状态共用 TrackLibrary 索引。手动点击推荐行按 ID 更新游标；手动点击普通列表退出推荐并恢复普通播放顺序。切换页签/浏览页面本身不会停止推荐，切到视频仍取消音乐会话。
 
 喜欢过滤沿用原策略；连续三批无可用歌曲结束补取。近期已听/跳过的跨重启历史和 FM 云端反馈仍未实施。本次不保存推荐队列或自动恢复推荐播放。
 

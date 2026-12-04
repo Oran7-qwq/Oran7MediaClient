@@ -9,19 +9,18 @@
 
 namespace
 {
-struct Oran7DisplayColor
+QString monitorName(QQuickWindow* window)
 {
-    bool hdr = false;
-    float whiteNits = 80;
-};
-Oran7DisplayColor displayColor(QQuickWindow* window)
-{
-    Oran7DisplayColor result;
     const auto center = window->geometry().center();
     MONITORINFOEXW monitor{};
     monitor.cbSize = sizeof(monitor);
     if (!GetMonitorInfoW(MonitorFromPoint({center.x(), center.y()}, MONITOR_DEFAULTTONEAREST), &monitor))
-        return result;
+        return {};
+    return QString::fromWCharArray(monitor.szDevice);
+}
+Oran7DisplayColor displayColor(const QString& monitor)
+{
+    Oran7DisplayColor result;
     // 显示拓扑变化可能使数组尺寸失效，只做有限重试，不等待驱动/显示状态稳定。
     for (int attempt = 0; attempt < 2; ++attempt)
     {
@@ -44,7 +43,7 @@ Oran7DisplayColor displayColor(QQuickWindow* window)
                              path.sourceInfo.id};
             if (DisplayConfigGetDeviceInfo(&source.header) != ERROR_SUCCESS ||
                 QString::fromWCharArray(source.viewGdiDeviceName)
-                        .compare(QString::fromWCharArray(monitor.szDevice), Qt::CaseInsensitive) != 0)
+                        .compare(monitor, Qt::CaseInsensitive) != 0)
                 continue;
             DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO advanced{};
             advanced.header = {DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO, sizeof(advanced),
@@ -56,6 +55,7 @@ Oran7DisplayColor displayColor(QQuickWindow* window)
                             path.targetInfo.id};
             if (DisplayConfigGetDeviceInfo(&white.header) == ERROR_SUCCESS)
                 result.whiteNits = qBound(80.0f, float(white.SDRWhiteLevel) * 80.0f / 1000.0f, 1000.0f);
+            result.valid = true;
             return result;
         }
         break;
@@ -64,29 +64,43 @@ Oran7DisplayColor displayColor(QQuickWindow* window)
 }
 } // namespace
 
-Oran7HdrWindowOutput::Oran7HdrWindowOutput(QObject* parent) : QObject(parent)
+Oran7HdrWindowOutput::Oran7HdrWindowOutput(QObject* parent) : QObject(parent), m_displayQuery(displayColor)
 {
     m_refresh.setSingleShot(true);
     m_refresh.setInterval(200);
     connect(&m_refresh, &QTimer::timeout, this, &Oran7HdrWindowOutput::refreshDisplay);
+    connect(&m_displayQuery, &Oran7DisplayColorQuery::colorReady, this, [this](bool hdr, float whiteNits) {
+        if (!m_window)
+            return;
+        if (m_window->property("_oran7_hdr_display").toBool() == hdr &&
+            qFuzzyCompare(m_window->property("_oran7_sdr_white_nits").toFloat(), whiteNits))
+            return;
+        m_window->setProperty("_oran7_hdr_display", hdr);
+        m_window->setProperty("_oran7_sdr_white_nits", whiteNits);
+        m_reconfigure = true;
+        m_window->update();
+    });
     QCoreApplication::instance()->installNativeEventFilter(this);
 }
 bool Oran7HdrWindowOutput::nativeEventFilter(const QByteArray&, void* message, qintptr*)
 {
     const auto* msg = static_cast<const MSG*>(message);
     if (msg->message == WM_DISPLAYCHANGE || msg->message == WM_SETTINGCHANGE)
+    {
+        m_forceDisplayRefresh = true;
         m_refresh.start();
+    }
     return false;
 }
 void Oran7HdrWindowOutput::refreshDisplay()
 {
-    if (!m_window)
+    if (!m_window || m_window->visibility() == QWindow::Minimized)
         return;
-    const auto color = displayColor(m_window);
-    m_window->setProperty("_oran7_hdr_display", color.hdr);
-    m_window->setProperty("_oran7_sdr_white_nits", color.whiteNits);
-    m_reconfigure = true;
-    m_window->update();
+    const auto monitor = monitorName(m_window);
+    if (monitor.isEmpty())
+        return;
+    m_displayQuery.request(monitor, m_forceDisplayRefresh);
+    m_forceDisplayRefresh = false;
 }
 
 bool Oran7HdrWindowOutput::isActive(QQuickWindow* window)
@@ -109,6 +123,9 @@ void Oran7HdrWindowOutput::setWindow(QQuickWindow* window)
     for (const auto& connection : std::as_const(m_connections))
         disconnect(connection);
     m_connections.clear();
+    m_refresh.stop();
+    m_displayQuery.invalidate();
+    m_forceDisplayRefresh = true;
     m_compositor.release();
     if (m_window)
         m_window->setProperty("_oran7_hdr_composite", false);
@@ -119,8 +136,19 @@ void Oran7HdrWindowOutput::setWindow(QQuickWindow* window)
     {
         // 此 Qt 6.7.3 内部属性在首次创建交换链时读取，不使用影响所有窗口的 QSG_RHI_HDR。
         window->setProperty("_qt_sg_hdr_format", QByteArrayLiteral("scrgb"));
+        if (!window->property("_oran7_sdr_white_nits").isValid())
+            window->setProperty("_oran7_sdr_white_nits", 80.0f);
         refreshDisplay();
-        m_connections << connect(window, &QWindow::screenChanged, this, [this] { m_refresh.start(); });
+        m_connections << connect(window, &QWindow::screenChanged, this, [this] {
+            m_forceDisplayRefresh = true;
+            m_refresh.start();
+        });
+        m_connections << connect(window, &QWindow::visibilityChanged, this, [this](QWindow::Visibility state) {
+            if (state == QWindow::Minimized || state == QWindow::Hidden)
+                m_refresh.stop();
+            else
+                m_refresh.start();
+        });
         m_connections << connect(window, &QWindow::xChanged, this, [this] { m_refresh.start(); });
         m_connections << connect(window, &QWindow::yChanged, this, [this] { m_refresh.start(); });
         m_connections << connect(

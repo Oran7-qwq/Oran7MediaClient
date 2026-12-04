@@ -167,7 +167,7 @@ P2-5：源 JSON + 当前 profile v2 差量 → 唯一 darkMode（手动或系统
 
 ### 4.5 页面/焦点状态机
 
-- 页面：`MainStackView` + `RightPage.pageManager`，`navigateTo()` 先找已存在的 `pageName` 再 `pop`，否则 `push(Immediate)`；`popPage()` 定义了但没人调用 → 没有真正的返回栈。
+- 页面：`MainStackView` 持有路由和页面实例，`navigateTo(stackName)` 弹回已在栈内的页面，或把按需创建并缓存的页面推入栈。左栏高亮和底部播放栏跟随当前页。
 - 焦点：`BasicConfig.lastFocusedItem/currentFocusedItem` + `Oran7MainUiSetting.activeOtherItemCount` 引用计数，手写注册表；P0 已将 RightPage 的标题栏状态改为显式输入、底栏显示改为当前页面的派生输出，歌词背景使用附属窗口尺寸，不依赖外部 id。
 
 ## 5. 冗余与冲突清单（改状态前必读）

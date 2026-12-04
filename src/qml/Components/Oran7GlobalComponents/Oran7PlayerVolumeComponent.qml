@@ -11,91 +11,96 @@ Item{
 
     property color icon_defaultColor: "white"
     property color icon_hoverdColor: "white"
+    property real iconSize: 0
+    property color volumeSliderBkgrdColor: "white"
     readonly property bool interacting: volumeSliderPopup.visible || volumeSliderMouseArea.volumeSliderMouseArea_isPressed
-    function closePopup() { volumeSliderPopup.close() }
+    function closePopup() {
+        closeTimer.stop()
+        volumeSliderPopup.close()
+    }
+    function updatePopupClose() {
+        if (iconHover.hovered || popupHover.hovered || volumeSliderMouseArea.volumeSliderMouseArea_isPressed)
+            closeTimer.stop()
+        else if (volumeSliderPopup.visible)
+            closeTimer.restart()
+    }
+    onVisibleChanged: if (!visible) closePopup()
+    onEnabledChanged: if (!enabled) closePopup()
+
+    // 悬停直接读取处理器状态，不让延迟退出事件改写已经重新进入的状态。
+    HoverHandler {
+        id: iconHover
+        objectName: "volumeIconHover"
+        blocking: false
+        onHoveredChanged: {
+            if (hovered) {
+                closeTimer.stop()
+                volumeSliderPopup.open()
+            } else {
+                root.updatePopupClose()
+            }
+        }
+    }
+    Timer {
+        id: closeTimer
+        interval: 120
+        onTriggered: {
+            if (!iconHover.hovered && !popupHover.hovered && !volumeSliderMouseArea.volumeSliderMouseArea_isPressed)
+                volumeSliderPopup.close()
+        }
+    }
 
     Image {
         id: volumeIamge
         source: "qrc:/image/volume.png"
+        width: root.iconSize > 0 ? root.iconSize : implicitWidth
+        height: root.iconSize > 0 ? root.iconSize : implicitHeight
+        fillMode: Image.PreserveAspectFit
+        mipmap: true
 
         anchors.verticalCenter: root.verticalCenter
         anchors.horizontalCenter: root.horizontalCenter
 
-        // 状态管理
-        property bool hovered: false
-        property bool popupHovered: false
-
         layer.enabled: true
         layer.effect: ColorOverlay{
             source: volumeIamge
-            color:  parent.hovered ? root.icon_hoverdColor : root.icon_defaultColor
+            color: iconHover.hovered || popupHover.hovered ? root.icon_hoverdColor : root.icon_defaultColor
         }
         MouseArea{
             id:volumeImageMouseArea
             anchors.fill: parent
-            hoverEnabled:true
-            onEntered: {
-                 volumeIamge.hovered=true
-                 volumeSliderPopup.open()
-            }
-            onExited: {
-                volumeIamge_exitTimer.restart()
-            }
-        }
-        Timer{
-            id:volumeIamge_exitTimer
-            interval: 80
-            onTriggered: {
-                volumeIamge.hovered=false
-                if(volumeIamge.popupHovered === false && !volumeImageMouseArea.containsMouse)
-                {
-                    volumeSliderPopup.close()
-                }
-            }
+            anchors.leftMargin: (parent.width - root.width) / 2
+            anchors.rightMargin: anchors.leftMargin
+            anchors.topMargin: (parent.height - root.height) / 2
+            anchors.bottomMargin: anchors.topMargin
+            hoverEnabled: false
         }
     }
 
     //音量调节Popup
     Popup{
         id:volumeSliderPopup
+        objectName: "volumeSliderPopup"
+        width: 44
+        height: 120
         modal: false
         focus:false
         closePolicy: Popup.NoAutoClose
         padding: 0
+        onAboutToHide: closeTimer.stop()
 
         y:volumeIamge.y - popupBackground.height - 2
         x:volumeIamge.x - (popupBackground.width - volumeIamge.width)/2
 
-        background: Rectangle{
+        background: Oran7RecommendationSurface {
             id: popupBackground
-            width: 30
-            height: 120
-            color: "#fef2e8"
-            radius: 5
+            objectName: "volumeSliderPopupSurface"
+            sourceTrackingPosition: Qt.point(volumeSliderPopup.x, volumeSliderPopup.y)
 
-            layer.enabled: true
-            layer.effect: DropShadow{
-                anchors.fill: popupBackground
-                source: popupBackground
-                samples: 35
-                spread: 0.6
-                color:"#40000000"
-                radius: 6
-                horizontalOffset: 1
-                verticalOffset: 1
-            }
-
-            //MouseArea
-            MouseArea{
-                id:volumeSliderPopupMouseArea
-                anchors.fill: parent
-                hoverEnabled: true
-                onEntered: {
-                    volumeIamge.popupHovered=true
-                }
-                onExited: {
-                    volumeSliderPopup_exitTimer.restart()
-                }
+            HoverHandler {
+                id: popupHover
+                blocking: false
+                onHoveredChanged: root.updatePopupClose()
             }
 
             // 音量滑块
@@ -105,7 +110,7 @@ Item{
                 anchors.topMargin: 10
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: 22
+                anchors.bottomMargin: 28
 
                 visible: true
                 from: 0
@@ -133,13 +138,13 @@ Item{
                     width: implicitWidth
                     radius: implicitWidth/2
                     anchors.horizontalCenter: parent.horizontalCenter
-                    color:"#aeaeae"
+                    color: "#526070"
                     Rectangle{
                         id:volumeSliderVisibleRectangle
                         width: volumeSliderBackgroundRectangle.width
                         anchors.bottom: parent.bottom
                         height: volumeSlider.volumeSliderVisibleRectangle_posY
-                        color: "#ff7384"
+                        color: root.volumeSliderBkgrdColor
                         radius: width/2
                     }
                 }
@@ -151,7 +156,7 @@ Item{
                     height: width
                     radius: width/2
                     anchors.horizontalCenter: volumeSliderBackgroundRectangle.horizontalCenter
-                    color:"#f35476"
+                    color:root.volumeSliderBkgrdColor
 
                     y:volumeSlider.volumeSliderHandle_posY
                 }
@@ -160,12 +165,22 @@ Item{
             MouseArea{
                 id:volumeSliderMouseArea
                 property bool volumeSliderMouseArea_isPressed: false
+                onVolumeSliderMouseArea_isPressedChanged: root.updatePopupClose()
+                function outsideBothRegions(x, y) {
+                    return !contains(Qt.point(x, y)) && !root.contains(mapToItem(root, x, y))
+                }
                 anchors.fill: parent
                 onPressed:{
                     volumeSliderMouseArea.volumeSliderMouseArea_isPressed=true
                 }
-                onReleased: {
+                onReleased: function(mouse) {
                     volumeSliderMouseArea.volumeSliderMouseArea_isPressed=false
+                    // 拖动独占鼠标时 HoverHandler 可能保留旧状态，松开后以实际坐标判断。
+                    if (outsideBothRegions(mouse.x, mouse.y)) root.closePopup()
+                }
+                onCanceled: {
+                    volumeSliderMouseArea_isPressed = false
+                    if (outsideBothRegions(mouseX, mouseY)) root.closePopup()
                 }
                 onPositionChanged: (mouse) =>{
                     if(volumeSliderMouseArea.volumeSliderMouseArea_isPressed === false)return ;
@@ -188,28 +203,16 @@ Item{
             Label{
                 id:volumeValue
                 anchors.top:volumeSlider.bottom
-                anchors.topMargin: 7
+                anchors.topMargin: 6
                 anchors.horizontalCenter: volumeSlider.horizontalCenter
                 font.pixelSize: 11
                 font.bold: true
-                color:"#2a1a22"
+                color: "#f2f0f5"
                 text:Math.floor(volumeSlider.volumeSlider_progressValue) + "%"
             }
 
         }
 
-        //Popup exit Timer
-        Timer{
-            id:volumeSliderPopup_exitTimer
-            interval: 80
-            onTriggered: {
-                volumeIamge.popupHovered=false
-                if(volumeIamge.hovered===false && !volumeSliderPopupMouseArea.containsMouse)
-                {
-                    volumeSliderPopup.close()
-                }
-            }
-        }
         //enter Animation
         enter: Transition {
             NumberAnimation {

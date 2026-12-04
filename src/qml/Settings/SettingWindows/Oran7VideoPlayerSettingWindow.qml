@@ -102,13 +102,112 @@ Oran7SettingsPanel {
                         }
                         // --- ScaleMode ---
                         Oran7SettingItem {
-                            text: String("ScaleMode：" + String(checked  ? "Fill" : "Fit"))
+                            text: qsTranslate("Oran7Ui", "缩放模式：%1").arg(
+                                checked ? qsTranslate("Oran7Ui", "填充") : qsTranslate("Oran7Ui", "适应"))
                             readonly property bool checked: Oran7Theme.Oran7VideoPlayer.ScaleMode === "Fill"
                             Oran7SwitchToggleItem {
                                 checked: parent.checked
                                 onSwitchToggleChanged: function (checked) {
                                     Oran7Theme.saveComponentToken("Oran7VideoPlayer","ScaleMode",checked  ? "Fill" : "Fit")
                                 }
+                            }
+                        }
+                    }
+                }
+
+                // ~~~ Danmaku ~~~
+                Oran7SettingItem {
+                    id: danmakuSetting
+                    objectName: "danmakuSettingsGroup"
+                    index: 1
+                    text: qsTranslate("Oran7Ui", "弹幕设置")
+                    fontBold: true
+                    gradientMaskEnabled: true
+
+                    enableMouseArea: true
+                    property bool expand: false
+                    onRightClicked: expand = !expand
+                    onLeftClicked: expand = !expand
+
+                    enableHoverHandler: true
+                }
+                Oran7ExpandItem {
+                    expand: danmakuSetting.expand
+                    Column {
+                        Oran7NumSettingGroup {
+                            objectName: "danmakuOpacityGroup"
+                            title: qsTranslate("Oran7Ui", "字体透明度")
+                            value: Oran7Theme.Oran7VideoPlayer.DanmakuOpacity !== undefined
+                                   ? Oran7Theme.Oran7VideoPlayer.DanmakuOpacity : 0.95
+                            sliderValueFrom: 0.2
+                            sliderValueTo: 1.0
+                            stepSize: 0.05
+                            valueDecimals: 2
+                            onMoved: function (value) {
+                                Oran7Theme.saveComponentToken("Oran7VideoPlayer", "DanmakuOpacity", value)
+                            }
+                            onCommitted: function (value) {
+                                Oran7Theme.saveComponentToken("Oran7VideoPlayer", "DanmakuOpacity", value)
+                            }
+                        }
+                        Oran7OptionSettingGroup {
+                            objectName: "danmakuDensityGroup"
+                            title: qsTranslate("Oran7Ui", "弹幕密度")
+                            options: [
+                                { label: "25%", enabled: true },
+                                { label: "50%", enabled: true },
+                                { label: "75%", enabled: true },
+                                { label: "100%", enabled: true }
+                            ]
+                            currentIndex: {
+                                const density = Oran7Theme.Oran7VideoPlayer.DanmakuDensity !== undefined
+                                                ? Oran7Theme.Oran7VideoPlayer.DanmakuDensity : 1.0
+                                return density <= 0.25 ? 0
+                                     : density <= 0.5 ? 1
+                                     : density <= 0.75 ? 2 : 3
+                            }
+                            onOptionSelected: function (index) {
+                                const values = [0.25, 0.5, 0.75, 1.0]
+                                Oran7Theme.saveComponentToken("Oran7VideoPlayer", "DanmakuDensity", values[index])
+                            }
+                        }
+                        Oran7OptionSettingGroup {
+                            objectName: "danmakuHeightGroup"
+                            title: qsTranslate("Oran7Ui", "高度覆盖")
+                            options: [
+                                { label: "1", enabled: true },
+                                { label: "1/2", enabled: true },
+                                { label: "1/3", enabled: true },
+                                { label: "2/3", enabled: true }
+                            ]
+                            currentIndex: {
+                                const ratio = Oran7Theme.Oran7VideoPlayer.DanmakuHeightRatio !== undefined
+                                              ? Oran7Theme.Oran7VideoPlayer.DanmakuHeightRatio : 1.0
+                                if (ratio >= 0.99) return 0
+                                if (Math.abs(ratio - 0.5) < 0.01) return 1
+                                if (Math.abs(ratio - 1 / 3) < 0.01) return 2
+                                if (Math.abs(ratio - 2 / 3) < 0.01) return 3
+                                return 0
+                            }
+                            onOptionSelected: function (index) {
+                                const values = [1.0, 0.5, 1 / 3, 2 / 3]
+                                Oran7Theme.saveComponentToken("Oran7VideoPlayer", "DanmakuHeightRatio", values[index])
+                            }
+                        }
+                        Oran7NumSettingGroup {
+                            objectName: "danmakuFontSizeGroup"
+                            title: qsTranslate("Oran7Ui", "字体大小 (px)")
+                            value: Oran7Theme.Oran7VideoPlayer.DanmakuFontSize !== undefined
+                                   ? Oran7Theme.Oran7VideoPlayer.DanmakuFontSize : 26
+                            sliderValueFrom: 12
+                            sliderValueTo: 48
+                            stepSize: 1
+                            valueDecimals: 0
+                            onMoved: function (value) {
+                                Oran7Theme.saveComponentToken("Oran7VideoPlayer", "DanmakuFontSize", Math.round(value))
+                            }
+                            onCommitted: function (value) {
+                                Oran7Theme.saveComponentToken("Oran7VideoPlayer", "DanmakuFontSize", Math.round(value))
                             }
                         }
                     }

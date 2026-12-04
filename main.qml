@@ -31,17 +31,45 @@ ApplicationWindow {
     minimumHeight: 564
 
     readonly property var preferences: typeof Oran7UiPreferences !== "undefined" ? Oran7UiPreferences : null
+    readonly property bool interactiveResizing: __windowAgent.interactiveResizing
 
     Oran7HdrWindowOutput { window: mainWindow }
-    Oran7AudioVisualizerWindow { visualizer: Client.visualizer }
 
     readonly property bool startupManaged: typeof Oran7Startup !== "undefined" && Oran7Startup !== null
     readonly property bool startupReleased: !startupManaged || Oran7Startup.finished
-    readonly property bool startupPageReady: rightRectangle.initialPageReady
-        && mainWindowBackground.ready && width > 0 && height > 0
+    readonly property bool startupContentReady: rightRectangle.initialPageReady
+    readonly property bool startupBackgroundReady: mainWindowBackground.ready
+    readonly property bool startupPageReady: startupContentReady
+        && startupBackgroundReady && width > 0 && height > 0
     readonly property alias normalWindowGeometry: windowGeometry.normalGeometry
     function prepareStartupGeometry() { windowGeometry.initialize() }
     function captureNormalGeometry() { windowGeometry.capture() }
+
+    // 独立顶层窗口不在启动时常驻：需要显示时才创建，隐藏 1.5 秒后销毁 QQuickWindow。
+    // QSG_RENDER_LOOP=basic 下隐藏本身不会释放 QRhi/D3D11 设备，销毁窗口对象才会。
+    Oran7LazyWindowHost {
+        id: audioVisualizerHost
+        wanted: mainWindow.startupReleased && Client.visualizer.showing
+        windowComponent: Component {
+            Oran7AudioVisualizerWindow { visualizer: Client.visualizer }
+        }
+    }
+    Oran7LazyWindowHost {
+        id: lyricsFloatingHost
+        wanted: mainWindow.startupReleased
+            && Oran7Theme.Oran7MusicLyricsIsland.floatingEnabled === true
+        windowComponent: Component {
+            Oran7LyricsFloatingWindow {
+                displayAllowed: mainWindow.startupReleased
+                lyricsHeight: Oran7Theme.Oran7MusicLyricsIsland.floatingLyricsHeight ?? 52
+            }
+        }
+    }
+    // 悬浮歌词窗口按需创建后可能不存在，切换入口不能依赖窗口实例。
+    function toggleFloatingLyrics() {
+        const current = Oran7Theme.Oran7MusicLyricsIsland.floatingEnabled === true
+        Oran7Theme.saveComponentToken("Oran7MusicLyricsIsland", "floatingEnabled", !current)
+    }
     Oran7WindowGeometryState {
         id: windowGeometry
         targetWindow: mainWindow
@@ -64,29 +92,10 @@ ApplicationWindow {
 
     property alias __Oran7WindowBackGround__: mainWindowBackground
 
-    // 窗口缩放中标记：背景视频据此暂停，避免 sink 重建表面闪帧
-    property bool _windowResizing: false
-
     // 主窗口关闭 = 整体退出：桌面歌词悬浮窗是独立的顶层窗口（transientParent=null），
     // 主窗口关了它仍可见，会让 quitOnLastWindowClosed 失效 → 进程/控制台卡住不退出。
     onClosing: { captureNormalGeometry(); Qt.quit() }
-    // 停止缩放 200ms 后恢复背景播放；窗口几何由 windowGeometry 统一维护。
-    // 之前用 Qt.callLater 在 onWidthChanged/onHeightChanged 里排队，拉伸时会刷
-    // "QQmlExpression: Attempted to evaluate an expression in an invalid context"。
-    Timer {
-        id: windowResizeSaveTimer
-        interval: 200
-        onTriggered: {
-            if (!mainWindow.startupReleased) return
-            _windowResizing = false
-            mainWindowBackground.play()   // 缩放结束恢复播放
-        }
-    }
-    // 缩放/最大化期间暂停背景视频（画面定格上一帧）
-    onWidthChanged: { if (!startupReleased) return;  _windowResizing = true; mainWindowBackground.pause(); windowResizeSaveTimer.restart() }
-    onHeightChanged: { if (!startupReleased) return;  _windowResizing = true; mainWindowBackground.pause(); windowResizeSaveTimer.restart() }
-    onXChanged: { if (!startupReleased) return;  windowResizeSaveTimer.restart() }
-    onYChanged: { if (!startupReleased) return;  windowResizeSaveTimer.restart() }
+    // 拖拽和缩放窗口持续播放、实时更新几何；窗口位置仍由 windowGeometry 防抖保存。
     Component.onCompleted: {
         if (!startupManaged) prepareStartupGeometry()
 
@@ -114,6 +123,8 @@ ApplicationWindow {
         nativeReady: mainWindow.backgroundNativeReady
         // 启动阶段保留裁切余量，交接完成后才开始响应鼠标，避免交接时改变取景。
         parallaxMotionAllowed: mainWindow.startupReleased
+        // 背景视差独立采样全局光标，播放栏持有手势时也要同步挂起。
+        parallaxSuspended: bottomPage.coverMoving || bottomPage.dockPointerCaptured || bottomRectangle.dragging
         parallaxEnabled: Oran7Theme.Oran7MainGUI.backgroundParallaxEnabled === true
         parallaxPadding: Number(Oran7Theme.Oran7MainGUI.backgroundParallaxAmplitude)
         prepareActive: !mainWindow.startupManaged || Oran7Startup.preparingMain
@@ -166,33 +177,11 @@ ApplicationWindow {
         color: "#74ccd6"
         font.pixelSize: 12
 
-        property int frameCount: 0
-        property double lastMs: Date.now()
-        property var win: null
-
-        Component.onCompleted: {
-            win = Window.window;
-            console.log("fps win =", win);
-        }
-
-        Connections {
-            target: fpsText.win
-            function onFrameSwapped() {
-                fpsText.frameCount++;
-            }
-        }
-
-        Timer {
-            interval: 1000
-            repeat: true
-            running: true
-            onTriggered: {
-                var now = Date.now();
-                var fps = fpsText.frameCount * 1000 / (now - fpsText.lastMs);
-                fpsText.text = "FPS: " + fps.toFixed(0);
-                fpsText.frameCount = 0;
-                fpsText.lastMs = now;
-            }
+        text: frameRate.hasSample ? "FPS: " + frameRate.framesPerSecond.toFixed(0) : "FPS: --"
+        Oran7FrameRateMonitor {
+            id: frameRate
+            targetWindow: mainWindow
+            enabled: mainWindow.startupReleased
         }
     }
 
@@ -204,9 +193,6 @@ ApplicationWindow {
                 return;   // 已处于未登录态，无需重复处理
             console.log("Oran7NetworkMonitor: 网易云 Cookie 已失效，自动退出登录并引导重新登录");
             NcmSession.logout();
-            // 挂起标记 + 跳转搜索页 + 打开登录弹窗（弹窗在搜索页内，未实例化时由 onCompleted 消费）
-            BasicConfig.pendingNeteaseLoginPopup = true;
-            BasicConfig.pushSearchMusicStackInto_RightPageMainStackView();
             BasicConfig.openNeteaseLoginPopup();
         }
     }
@@ -273,15 +259,11 @@ ApplicationWindow {
                 if (clickPos.y > 50)
                     return;
                 mainRectangleMouseArea.mouseIsPressed = true;
-                BasicConfig.runningInfinitePropertyAnimation = false;
             // oran7IconRectangle.layer.enabled = false
             //leftRectangle.blurEnabled=false
             }
             onReleased: {
-                BasicConfig.runningInfinitePropertyAnimation = true;
                 mainRectangleMouseArea.mouseIsPressed = false;
-                // 延迟恢复效果，避免卡顿
-                delayRestoreTimer.restart();
             }
 
             onPositionChanged: mouse => {
@@ -298,29 +280,23 @@ ApplicationWindow {
                 BasicConfig.clickedOutside();
             }
         }
-        // 延迟恢复效果
-        Timer {
-            id: delayRestoreTimer
-            interval: 300
-            onTriggered: {
-                BasicConfig.runningInfinitePropertyAnimation = true;
-                oran7IconRectangle.layer.enabled = true;
-                //leftRectangle.blurEnabled = true
-            }
-        }
 
         // -- 主体右部 --
         RightPage {
             id: rightRectangle
+            renderingActive: !bottomPage.coverOccludesMain
             captionExpanded: openCaptionBtn.openIngState
+            captionWidthAnimating: leftRectangle.animating
             windowButtonsHovered: __captionBar.windowButtonsHovered
 
-            anchors.left: leftRectangle.right
-            anchors.leftMargin: openCaptionBtn.openIngState ? 7 : 0
+            musicBottomInset: bottomRectangle.dockHeight + 2 * bottomRectangle.dockMargin
+            recommendationOverlayHost: mainRectangle
+            recommendationOverlayZ: bottomPage.lyricsOverlayZ + 1
+
+            anchors.left: parent.left
+            anchors.leftMargin: leftRectangle.extent
             anchors.top: parent.top
-            anchors.bottom: rightRectangle.musicPageActive
-                    ? bottomRectangle.top
-                    : mainRectangle.bottom
+            anchors.bottom: parent.bottom
             //anchors.bottomMargin: openCaptionBtn.openIngState ? 7 : 0
             anchors.right: parent.right
 
@@ -329,6 +305,13 @@ ApplicationWindow {
 
             topBarHeight: openCaptionBtn.openIngState ? Oran7Theme.Oran7MainGUI.topBarDefaultHeight : 0
         }
+
+        // 封面阵列完全覆盖主界面后，仅保留其业务与缓存；关闭动画开始前立即恢复绘制。
+        Oran7RenderOcclusion { target: rightRectangle; occluded: bottomPage.coverOccludesMain }
+        Oran7RenderOcclusion { target: leftRectangle; occluded: bottomPage.coverOccludesMain }
+        Oran7RenderOcclusion { target: mainWindowBackground; occluded: bottomPage.coverOccludesMain }
+        Oran7RenderOcclusion { target: oran7IconAreaItem; occluded: bottomPage.coverOccludesMain }
+        Oran7RenderOcclusion { target: openCaptionBtn; occluded: bottomPage.coverOccludesMain }
 
         // ====== 灵动岛======= //
         Oran7LyricsIsland {
@@ -350,43 +333,141 @@ ApplicationWindow {
         }
 
         // ====== 桌面歌词悬浮窗（独立于主窗口） ======
-        // 无边框置顶的顶层 Window，复用 Oran7LyricsIsland 歌词渲染核心；
-        // 状态/位置由 Oran7MusicLyricsIsland 主题持久化，启动时自动回读。
-        Oran7LyricsFloatingWindow {
-            id: lyricsFloatingWindow
-            displayAllowed: mainWindow.startupReleased
-            lyricsHeight: Oran7Theme.Oran7MusicLyricsIsland.floatingLyricsHeight ?? 52
-            Connections {
-                target: bottomPage
-                function onFloatingLyricsClicked() {
-                    lyricsFloatingWindow.toggleEnabled()
-                }
+        // 窗口由 mainWindow.lyricsFloatingHost 按需创建/销毁；这里只转发底部入口。
+        Connections {
+            target: bottomPage
+            function onFloatingLyricsClicked() {
+                mainWindow.toggleFloatingLyrics()
             }
         }
 
         // -- 主体底部 --
         Oran7BlurCard{
             id:bottomRectangle
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.margins: openCaptionBtn.openIngState ? 7 : 0
+            objectName: "musicBottomBar"
 
-            borderRadius:17
+            readonly property Item stackViewport: rightRectangle.stackViewport
+            readonly property real dockMargin: 12
+            readonly property real dockHeight: 80
+            readonly property bool lyricsDockArea: bottomPage.lyricsOverlayVisible
+            // 范围切换共用一个进度，宽度动画期间 x 直接跟随实际宽度计算。
+            property real dockAreaProgress: lyricsDockArea ? 1 : 0
+            Behavior on dockAreaProgress {
+                enabled: mainWindow.startupReleased && !bottomRectangle.dragging
+                NumberAnimation { duration: 400; easing.type: Easing.InOutCubic }
+            }
+            readonly property real laneLeft: (1 - dockAreaProgress)
+                * (rightRectangle.x + stackViewport.x) + dockMargin
+            readonly property real availableWidth: Math.max(0,
+                stackViewport.width + (mainRectangle.width - stackViewport.width) * dockAreaProgress - 2 * dockMargin)
+            readonly property real laneBottom: rightRectangle.y + stackViewport.y + stackViewport.height
+            readonly property real expandedWidth: Math.min(880, Math.max(0, availableWidth - 32))
+            readonly property real travelWidth: Math.max(0, availableWidth - width)
+            // 拖拽动画使用比例，配置只保存左、中、右的编号。
+            property real dockPosition: (mainWindow.preferences?.musicBottomDock ?? 1) / 2
+            property bool dragging: false
+            property real dragPointerX: 0
+            property real dragGrabFraction: 0
+            x: laneLeft + (dragging
+                ? Math.max(0, Math.min(travelWidth, dragPointerX - laneLeft - width * dragGrabFraction))
+                : travelWidth * dockPosition)
+            y: laneBottom - dockMargin - height
+
+            NumberAnimation {
+                id: snapBottomBar
+                target: bottomRectangle
+                property: "dockPosition"
+                duration: 500
+                easing.type: Easing.OutCubic
+            }
+
+            function startDockDrag(sceneX) {
+                snapBottomBar.stop()
+                moveDockDrag(sceneX)
+                dragGrabFraction = width > 0 ? Math.max(0, Math.min(1, (dragPointerX - x) / width)) : 0.5
+                dragging = true
+            }
+
+            function moveDockDrag(sceneX) {
+                dragPointerX = parent.mapFromItem(null, sceneX, 0).x
+            }
+
+            function finishDockDrag() {
+                if (!dragging) return
+                if (travelWidth > 0)
+                    dockPosition = (x - laneLeft) / travelWidth
+                dragging = false
+                const dock = Math.round(dockPosition * 2)
+                const preferences = mainWindow.preferences
+                const savedDock = preferences && !preferences.selectMusicBottomDock(dock)
+                    ? preferences.musicBottomDock : dock
+                snapBottomBar.to = savedDock / 2
+                snapBottomBar.start()
+            }
+
+            property bool expanded: false
+            readonly property bool musicPageActive: rightRectangle.musicPageActive
+            readonly property bool keepExpanded: musicPageActive
+                && (bottomPage.pinned || bottomHover.hovered || bottomPage.interacting || bottomPage.dockPressed || dragging)
+            onMusicPageActiveChanged: {
+                if (!musicPageActive) {
+                    collapseBottomBar.stop()
+                    expanded = false
+                }
+            }
+            onKeepExpandedChanged: {
+                if (keepExpanded) {
+                    collapseBottomBar.stop()
+                    expanded = true
+                } else if (musicPageActive && expanded) {
+                    collapseBottomBar.restart()
+                }
+            }
+            HoverHandler { id: bottomHover }
+            Timer {
+                id: collapseBottomBar
+                interval: 1000
+                onTriggered: if (!bottomRectangle.keepExpanded) bottomRectangle.expanded = false
+            }
+
+            readonly property bool compact: !expanded || !musicPageActive
+            width: compact ? Math.min(bottomPage.compactWidth, expandedWidth) : expandedWidth
+            Behavior on width {
+                NumberAnimation { duration: 500; easing.type: Easing.OutCubic }
+            }
+
+            borderRadius: height / 2
+            borderWidth: Oran7Theme.Oran7MusicPlayControls.blurBorderWidth ?? 0
+            showTopHighlight: false
+
+            ShaderEffect {
+                // 阴影仅绘制在胶囊外侧，让内部透明区域透出下方页面。
+                parent: bottomRectangle
+                anchors.fill: parent
+                anchors.margins: -shadowPadding
+                z: -1
+                readonly property real shadowPadding: 16
+                readonly property size panelSize: Qt.size(bottomRectangle.width, bottomRectangle.height)
+                fragmentShader: "qrc:/shaders/musicBarShadow.frag.qsb"
+            }
 
             Behavior on height {
                 enabled: true
                 NumberAnimation {
-                    duration: 300
+                    duration: 500
                     easing.type: Easing.OutCubic
                 }
             }
-            z: leftRectangle.z > rightRectangle.z ? leftRectangle.z + 1 : rightRectangle.z + 1
+            z: bottomPage.lyricsOverlayVisible || rightRectangle.recommendationQueueVisible
+                ? rightRectangle.recommendationOverlayZ + 1
+                : Math.max(leftRectangle.z, rightRectangle.z) + 1
 
             //initilization
-            height: rightRectangle.musicPageActive ? 80 : 0
-            visible: true
-            themeColor: "#04FFFFFF"
+            height: rightRectangle.musicPageActive ? dockHeight : 0
+            visible: height > 0
+            themeColor: Qt.alpha(Oran7Theme.Oran7MusicPlayControls.backgroundColor ?? "#ffffff",
+                                 Oran7Theme.Oran7MusicPlayControls.backgroundOpacity ?? 0.02)
+            showBackdropWithoutBlur: true
             blurSource: mainWindowBackground
             blurEnabled: Oran7Theme.Oran7MusicPlayControls.blurEffectEnabled
             saturation:Oran7Theme.Oran7MusicPlayControls.saturation
@@ -397,24 +478,43 @@ ApplicationWindow {
 
             BottomPage {
                 id: bottomPage
+                preferences: mainWindow.preferences
+                lyricsOverlayHost: mainRectangle
+                lyricsWindowMinimizeButton: __captionBar.minimizeButtonItem
                 anchors.fill: parent
-                color: "transparent"
                 //initilization
                 visible: bottomRectangle.visible
                 visibleOpacity: bottomRectangle.visibleOpacity
+                // 控件随当前宽度切换，收起时保留到宽度不足为止。
+                expanded: rightRectangle.musicPageActive
+                expandedWidth: bottomRectangle.expandedWidth
+                islandOpen: lyricsIsland.islandVisible
+                recommendationQueueOpen: rightRectangle.recommendationQueueOpen
+                onRecommendationQueueClicked: rightRectangle.toggleRecommendationQueue()
+                onDockDragStarted: sceneX => bottomRectangle.startDockDrag(sceneX)
+                onDockDragMoved: sceneX => bottomRectangle.moveDockDrag(sceneX)
+                onDockDragEnded: bottomRectangle.finishDockDrag()
             }
         }
 
         // -- 主体左部 --
-        Oran7BlurCard {
+        Item {
             id: leftRectangle
-            width: !openIngState ? 0 :
-                              simpleMode ? leftPage.simpleModeWidth : leftPage.defaultWidth
+            objectName: "mainSidebarViewport"
             property alias simpleMode: leftPage.simpleMode
             readonly property bool openIngState: openCaptionBtn.openIngState
+            readonly property real gap: 7
+            readonly property real panelWidth: simpleMode ? leftPage.simpleModeWidth : leftPage.defaultWidth
+            readonly property bool animating: sidebarAnimation.running
+            // 只动画可见宽度；侧栏的布局、磨砂源和遮罩保持最终尺寸。
+            property real extent: openIngState ? panelWidth + 2 * gap : 0
+            width: Math.min(panelWidth, Math.max(0, extent - 2 * gap))
+            visible: width > 0
+            clip: width < panelWidth
 
-            Behavior on width {
+            Behavior on extent {
                 NumberAnimation {
+                    id: sidebarAnimation
                     duration: 200
                     easing.type: Easing.OutCubic
                 }
@@ -422,46 +522,68 @@ ApplicationWindow {
 
             anchors.top: parent.top
             anchors.left: parent.left
-            anchors.margins: openIngState ? 7 : 0
-            anchors.bottom: bottomRectangle.top
+            anchors.bottom: parent.bottom
+            anchors.margins: gap
 
-            blurSource: mainWindowBackground
-            blurEnabled: Oran7Theme.Oran7CaptionBar.blurEffectEnabled
-            borderRadius:17
-            borderWidth: 1
-            themeColor: "#04FFFFFF"
+            Oran7BlurCard {
+                objectName: "mainSidebarSurface"
+                width: leftRectangle.panelWidth
+                height: leftRectangle.height
+                renderingActive: !bottomPage.coverOccludesMain
+                blurSource: mainWindowBackground
+                blurEnabled: Oran7Theme.Oran7CaptionBar.blurEffectEnabled
+                borderRadius: 17
+                borderWidth: 1
+                themeColor: "#04FFFFFF"
 
-            saturation: Oran7Theme.Oran7CaptionBar.saturation
-            brightness: Oran7Theme.Oran7CaptionBar.brightness
-            contrast: Oran7Theme.Oran7CaptionBar.contrast
-            LeftPage {
-                id: leftPage
-                simpleMode: Oran7Theme.Oran7CaptionBar.isSimpleMode
-                anchors.fill: parent
-                visible: leftRectangle.openIngState
-                color: "transparent"
+                saturation: Oran7Theme.Oran7CaptionBar.saturation
+                brightness: Oran7Theme.Oran7CaptionBar.brightness
+                contrast: Oran7Theme.Oran7CaptionBar.contrast
+                LeftPage {
+                    id: leftPage
+                    simpleMode: Oran7Theme.Oran7CaptionBar.isSimpleMode
+                    activeStackName: rightRectangle.currentStackName
+                    onStackRequested: function(stackName) { rightRectangle.navigateTo(stackName) }
+                    onStackHovered: function(stackName) { rightRectangle.preloadStack(stackName) }
+                    anchors.fill: parent
+                    enabled: leftRectangle.openIngState
+                    color: "transparent"
+                }
             }
         }
         // -- 左部导航栏->打开关闭button --
-        Image {
+        Item {
             id: openCaptionBtn
+            objectName: "mainSidebarToggle"
 
-            sourceSize.height: Oran7Theme.Oran7MainGUI.topBarDefaultHeight * 1
-            sourceSize.width: Oran7Theme.Oran7MainGUI.topBarDefaultHeight * 1
-            anchors.left: leftRectangle.right
-            anchors.leftMargin: 0
-            anchors.top: leftRectangle.top
-            anchors.topMargin: Oran7Theme.Oran7MainGUI.topBarDefaultHeight * 0.1
+            readonly property int iconSize: Oran7Theme.Oran7MainGUI.topBarDefaultHeight
+            readonly property Item shownIcon: !openIngState && closedCaptionIcon.status === Image.Ready
+                ? closedCaptionIcon : openedCaptionIcon
+            width: shownIcon.implicitWidth || iconSize
+            height: shownIcon.implicitHeight || iconSize
+            x: Math.max(0, leftRectangle.extent - leftRectangle.gap)
+            y: Math.min(leftRectangle.extent, leftRectangle.gap) + iconSize * 0.1
             z: leftRectangle.z + 1
-
-            source: openCaptionBtn.openIngState ? "qrc:/image/sitQiubi.png" : "qrc:/image/hideQiubi.png"
 
             property bool openIngState: true
 
-            asynchronous: false
-            mipmap: true
-            cache: true
-            antialiasing: true
+            // 两种状态的图片在打开窗口后各解码一次，点击只切换显示。
+            Image {
+                id: openedCaptionIcon
+                source: "qrc:/image/sitQiubi.png"
+                sourceSize: Qt.size(openCaptionBtn.iconSize, openCaptionBtn.iconSize)
+                asynchronous: true
+                mipmap: true
+                visible: openCaptionBtn.shownIcon === openedCaptionIcon
+            }
+            Image {
+                id: closedCaptionIcon
+                source: "qrc:/image/hideQiubi.png"
+                sourceSize: Qt.size(openCaptionBtn.iconSize, openCaptionBtn.iconSize)
+                asynchronous: true
+                mipmap: true
+                visible: openCaptionBtn.shownIcon === closedCaptionIcon
+            }
 
             Connections {
                 target: BasicConfig
@@ -475,13 +597,7 @@ ApplicationWindow {
 
             MouseArea {
                 anchors.fill: parent
-                onClicked: {
-                    if (openCaptionBtn.openIngState === false) {
-                        openCaptionBtn.openIngState = true;
-                    } else {
-                        openCaptionBtn.openIngState = false;
-                    }
-                }
+                onClicked: openCaptionBtn.openIngState = !openCaptionBtn.openIngState
             }
 
             Label{
@@ -530,6 +646,7 @@ ApplicationWindow {
                     verticalOffset: 0
                     SequentialAnimation on color {
                         id: shadowAnimation
+                        paused: bottomPage.coverOccludesMain
                         running: BasicConfig.runningInfinitePropertyAnimation
                         loops: Animation.Infinite
                         property real transDuration: 500
@@ -612,8 +729,8 @@ ApplicationWindow {
         //-- AnimatedWindow --
         Oran7AnimatedWindow {
             id: animatedWindowWarper
-            buttonColor: "#f8c7c7"/*"transparent"*/
-            fullscreenColor: "#f8c7c7"/*"transparent"*/
+            buttonColor: "#04FFFFFF"/*"transparent"*/
+            fullscreenColor: "#04FFFFFF"/*"transparent"*/
             maxTiltAngle: 30
             animDuration: 500
             //嵌入子项到内部contentArea区域
@@ -629,7 +746,20 @@ ApplicationWindow {
                 anchors.fill: parent
                 blurSource: animatedWindowWarperbackgoundImage
                 themeColor: "#04FFFFFF"
-                Oran7AuthorBriefItem {}
+                saturation:0.0
+                brightness:0.0
+                contrast:0.8
+                Oran7AuthorBriefItem {
+                    layer.enabled: true
+                    layer.effect: DropShadow {
+                        horizontalOffset: 0
+                        verticalOffset: 1
+                        radius: 4
+                        samples: 9
+                        color: "#b3000000"
+                        transparentBorder: true
+                    }
+                }
                 Rectangle {
                     id:windowContentCloseBtnRectangle
                     anchors.top: parent.top;
@@ -693,14 +823,57 @@ ApplicationWindow {
     }
 
     // --- Setting windows ---
-    Oran7SettingsContainerWindow {
-        displayAllowed: mainWindow.startupReleased
-        activeMainPopup: BasicConfig.activeMusicAccountPopup
-        id: settingsContainer
-
-        // 监听设置窗口请求恢复焦点的信号
-        onRestoreMainWindowFocusRequested: {
-            mainWindow.restoreFocus();
+    // 设置容器同样按需创建：关闭动画结束后销毁，释放它的 QQuickWindow/D3D11 设备。
+    // 打开入口是 callOpenSettingWindow 信号（左栏/关闭按钮）和全局 ESC，窗口不存在时必须由这里转发。
+    property bool settingsOpenPending: false
+    function requestSettingsWindowOpen() {
+        if (!settingsContainerHost.window)
+            settingsOpenPending = true
+    }
+    function openPendingSettingsWindow() {
+        if (!settingsContainerHost.window || !settingsOpenPending)
+            return
+        // 先让容器把 openSettingWin 置 true，再清 pending；否则 wanted 会瞬时变 false。
+        settingsContainerHost.window.handle_OpenSettingWin_signal()
+        settingsOpenPending = false
+    }
+    Oran7LazyWindowHost {
+        id: settingsContainerHost
+        wanted: mainWindow.startupReleased
+            && (mainWindow.settingsOpenPending || Oran7MainUiSetting.openSettingWin)
+        windowComponent: Component {
+            Oran7SettingsContainerWindow {
+                displayAllowed: mainWindow.startupReleased
+                activeMainPopup: BasicConfig.activeMusicAccountPopup
+                // 监听设置窗口请求恢复焦点的信号
+                onRestoreMainWindowFocusRequested: mainWindow.restoreFocus()
+            }
+        }
+        onWindowChanged: mainWindow.openPendingSettingsWindow()
+    }
+    // 窗口存在时由容器自己的 Connections 处理开关，这里不能重复转发。
+    Connections {
+        target: Oran7MainUiSetting
+        function onCallOpenSettingWindow() {
+            if (!settingsContainerHost.window)
+                Qt.callLater(function() { mainWindow.requestSettingsWindowOpen() })
+        }
+    }
+    Connections {
+        target: typeof globalEventFilter !== "undefined" ? globalEventFilter : null
+        function onEscapeKeyPressed() {
+            if (settingsContainerHost.window)
+                return
+            // 容器销毁后仍要保持原来的 ESC 优先级：先关账号浮层/设置浮层，再打开设置。
+            if (BasicConfig.activeMusicAccountPopup) {
+                BasicConfig.activeMusicAccountPopup.close()
+                return
+            }
+            if (Oran7MainUiSetting.activeSettingsPopup) {
+                Oran7MainUiSetting.activeSettingsPopup.close()
+                return
+            }
+            Qt.callLater(function() { mainWindow.requestSettingsWindowOpen() })
         }
     }
 

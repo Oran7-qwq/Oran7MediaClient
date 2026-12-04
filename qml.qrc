@@ -1,12 +1,20 @@
 <RCC>
     <qresource prefix="/">
         <file>src/qml/RightPage/MainStackView/Oran7QQMusicStack.qml</file>
+        <file>src/qml/RightPage/MainStackView/Oran7MusicTerminalStack.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7QQMusicLoginPopup.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7MusicLoginPopup.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7LoginAction.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7NetEaseMusicGlyph.qml</file>
         <file>main.qml</file>
         <file>src/qml/Basic/BasicConfig.qml</file>
         <file>src/qml/Basic/qmldir</file>
         <file>src/qml/BottomPage/BottomPage.qml</file>
+        <file>src/qml/BottomPage/Oran7BottomDockPointerArea.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7RecommendationButton.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7RecommendationDrawer.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7RecommendationListView.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7RecommendationSurface.qml</file>
         <file>src/qml/Components/Oran7SettingUiWindowItems/Oran7OpenFolderItem.qml</file>
         <file>src/qml/Components/Oran7SettingUiWindowItems/Oran7SettingItem.qml</file>
         <file>src/qml/Components/Oran7SettingUiWindowItems/Oran7SwitchToggleItem.qml</file>
@@ -14,6 +22,7 @@
         <file>src/qml/Components/Oran7GlobalComponents/Oran7AnimatedWindow.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7AuthorBriefItem.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7BlurCard.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7FrameRateMonitor.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7CaptionBar.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7DelayTimer.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7NetEaseLoginButton.qml</file>
@@ -21,8 +30,25 @@
         <file>src/qml/Components/Oran7GlobalComponents/Oran7ESelectRect.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7FileDialog.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7Loader.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7MusicAccountButton.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7MusicPlaylistView.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7PlaylistEmptyCard.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7GradientPlusIcon.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7MusicListStatusBar.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7PlaylistDelegate.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7PlaylistImage.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7CoverWallLayout.mjs</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7CoverWallLayoutWorker.mjs</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7CoverWallCard.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7CoverWall.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7LyricsWorkspace.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7RenderOcclusion.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7RenderActivity.js</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7TextureResidency.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7PageWarmup.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7PlaylistRowBackdrop.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7PlaylistRowLoader.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7PlaylistBlurSlice.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7PlaylistReorderController.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7PlaylistSelection.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7PlaylistHeader.qml</file>
@@ -57,9 +83,9 @@
         <file>src/qml/Components/Oran7GlobalComponents/Oran7DanmakuLayer.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7WaveBarChart.qml</file>
         <file>src/qml/LeftPage/LeftPage.qml</file>
-        <file>src/qml/RightPage/MainStackView/LocalMusicStack.qml</file>
+        <file>src/qml/RightPage/MainStackView/Oran7IntegratedMusicStack.qml</file>
         <file>src/qml/RightPage/MainStackView/MainStackView.qml</file>
-        <file>src/qml/RightPage/MainStackView/SearchMusicStack.qml</file>
+        <file>src/qml/RightPage/MainStackView/Oran7NetEaseMusicStack.qml</file>
         <file>src/qml/RightPage/MainStackView/ScreenCaptureStack.qml</file>
         <file>src/qml/RightPage/MainStackView/VideoPlayerStack.qml</file>
         <file>src/qml/RightPage/TopMenuBar/BilibiliLoginPopup.qml</file>
@@ -86,10 +112,14 @@
         <file>src/qml/Components/Oran7GlobalComponents/Oran7ShaderTextMask.qml</file>
         <file>src/qml/Components/Oran7SettingUiWindowItems/Oran7ExpandItem.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7LyricsView.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7LyricsStage.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7LyricsBackdrop.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7MusicPlayControls.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7LyricsIsland.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7LyricsIslandState.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7LyricsFloatingWindow.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7AudioVisualizerWindow.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7LazyWindowHost.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7MusicSearchBar.qml</file>
     </qresource>
 </RCC>

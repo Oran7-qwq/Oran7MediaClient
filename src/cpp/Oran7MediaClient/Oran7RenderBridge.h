@@ -40,12 +40,9 @@ private:
         QMetaObject::Connection cW, cH, cWindow;
         QSize srcSize;
         ScaleMode scaleMode = ScaleMode::Fit;
-        bool syncPending = false;
     };
     struct Oran7FrameMailbox;
-    void drainFrame();
     void syncVideoItemSize(RenderObject key);
-    void scheduleSyncVideoItemSize(RenderObject key);
     void refreshDevice();
 
     QHash<RenderObject, Oran7RenderSlot> m_slots;

@@ -1,0 +1,9 @@
+{
+    "__schemaVersion__": 1,
+    "__name__": "Oran7CoverWall",
+    "__tokens__": {
+        "maskColor": "#090c12",
+        "maskOpacity": 1.0,
+        "playingAccentColor": "#9ed4ff"
+    }
+}

@@ -33,7 +33,9 @@ static void check(bool ok, const char* message)
 static QByteArray bytes(const QString& path)
 {
     QFile file(path);
-    check(file.open(QIODevice::ReadOnly), "read fixture");
+    const bool opened = file.open(QIODevice::ReadOnly);
+    if (!opened) std::fprintf(stderr, "Fixture read failed: %s: %s\n", qPrintable(path), qPrintable(file.errorString()));
+    check(opened, "read fixture");
     return file.readAll();
 }
 static void write(const QString& path, const QByteArray& value)
@@ -262,8 +264,10 @@ static void checkProductionSources(Oran7Theme& theme, Oran7ThemeProfileManager& 
     auto index = object(BuiltInIndex);
     const auto refs = index.value("__component__").toObject();
     const auto legacyRefs = object(legacyPath).value("__component__").toObject();
-    check(index["__schemaVersion__"] == 1 && refs.size() == 9 && refs.keys() == legacyRefs.keys(),
-          "production Index has a versioned resource for every existing group");
+    check(index["__schemaVersion__"] == 1 && refs.size() == 10 && legacyRefs.size() == 9,
+          "production Index has a versioned resource for every existing group plus the cover wall");
+    for (auto it = legacyRefs.begin(); it != legacyRefs.end(); ++it)
+        check(refs.contains(it.key()), "legacy component group remains published");
     const auto root = QStringLiteral(":/config/themeJson/");
     for (auto it = refs.begin(); it != refs.end(); ++it)
     {
@@ -290,7 +294,16 @@ static void checkProductionSources(Oran7Theme& theme, Oran7ThemeProfileManager& 
             if (!keepsLegacyValues(actual, legacy.value(group)))
                 std::fprintf(stderr, "FAIL group %s in mode %d\n", qPrintable(group), int(mode));
             check(keepsLegacyValues(actual, legacy.value(group)), "each legacy key, value and QVariant type is preserved");
-            if (group != "Primary" && group != "Oran7MusicPlaylistView")
+            if (group == "Oran7VideoPlayer")
+                check(actual.size() == legacy.value(group).size() + 4,
+                      "video player publishes four new optional danmaku fields");
+            else if (group == "Oran7MusicPlayControls" || group == "Oran7MusicLyricsWindow")
+                check(actual.size() == legacy.value(group).size() + 3,
+                      "music controls and lyrics publish three optional backdrop fields beside legacy values");
+            else if (group == "Oran7CoverWall")
+                check(actual.size() == 3 && actual["playingAccentColor"].value<QColor>() == QColor("#9ed4ff"),
+                      "cover wall publishes its mask and default playback accent");
+            else if (group != "Primary" && group != "Oran7MusicPlaylistView")
                 check(actual.size() == legacy.value(group).size(), "component publishes exactly its existing fields");
         }
         const auto primary = theme.Primary();
@@ -532,6 +545,40 @@ int main(int argc, char** argv)
           "isolated facade profile in temporary directory");
     theme.setCurrentThemeProfile(name);
     check(theme.currentThemeProfile() == name, "switch profile");
+    {
+        const auto lyricsDefaults = theme.Oran7MusicLyricsWindow();
+        check(lyricsDefaults["backgroundColor"].value<QColor>() == QColor("#ffffff") &&
+                  lyricsDefaults["backgroundOpacity"].toDouble() == 0.02 &&
+                  lyricsDefaults["blurBorderWidth"].toInt() == 0,
+              "lyrics backdrop defaults are available to profiles without the new optional fields");
+        theme.saveComponentToken("Oran7MusicLyricsWindow", "backgroundColor", "#1a66cc");
+        theme.saveComponentToken("Oran7MusicLyricsWindow", "backgroundOpacity", 0.37);
+        theme.saveComponentToken("Oran7MusicLyricsWindow", "blurBorderWidth", 3);
+        const auto lyricsBackdrop = theme.Oran7MusicLyricsWindow();
+        check(lyricsBackdrop["backgroundColor"].value<QColor>() == QColor("#1a66cc") &&
+                  lyricsBackdrop["backgroundOpacity"].toDouble() == 0.37 &&
+                  lyricsBackdrop["blurBorderWidth"].toInt() == 3,
+              "lyrics backdrop settings publish through the standard theme save interface");
+        const auto savedBackdrop = bytes(temp.filePath(name + ".json"));
+        theme.saveComponentToken("Oran7MusicLyricsWindow", "backgroundColor", "not-a-color");
+        theme.saveComponentToken("Oran7MusicLyricsWindow", "backgroundOpacity", 1.1);
+        theme.saveComponentToken("Oran7MusicLyricsWindow", "blurBorderWidth", 6.5);
+        check(theme.Oran7MusicLyricsWindow() == lyricsBackdrop && bytes(temp.filePath(name + ".json")) == savedBackdrop,
+              "invalid backdrop colors, opacity and fractional border widths cannot overwrite saved settings");
+        theme.reloadTheme();
+        check(theme.Oran7MusicLyricsWindow() == lyricsBackdrop, "lyrics backdrop settings survive reload from disk");
+        check(theme.resetComponentTheme("Oran7MusicLyricsWindow") && theme.Oran7MusicLyricsWindow() == lyricsDefaults,
+              "reset removes only lyrics overrides and restores the new backdrop defaults");
+    }
+    const auto coverWallDefaults = theme.Oran7CoverWall();
+    theme.saveComponentToken("Oran7CoverWall", "playingAccentColor", "#f5b077");
+    theme.reloadTheme();
+    check(theme.Oran7CoverWall()["playingAccentColor"].value<QColor>() == QColor("#f5b077")
+              && theme.Oran7CoverWall()["maskColor"] == coverWallDefaults["maskColor"],
+          "a saved playback accent reloads independently of the cover wall mask");
+    check(theme.resetComponentToken("Oran7CoverWall", "playingAccentColor")
+              && theme.Oran7CoverWall() == coverWallDefaults,
+          "reset restores the light blue playback accent");
     QSignalSpy slider(&theme, &Oran7Theme::Oran7ProgressSliderChanged);
     QSignalSpy caption(&theme, &Oran7Theme::Oran7CaptionBarChanged);
     QSignalSpy primary(&theme, &Oran7Theme::PrimaryChanged);

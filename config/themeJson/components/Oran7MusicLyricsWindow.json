@@ -5,6 +5,9 @@
         "textColorBase": "$genColor(#ffffff)",
         "textSizeBase": "$genFontSize(22)",
         "blurEffectEnabled": true,
+        "backgroundColor": "#ffffff",
+        "backgroundOpacity": 0.02,
+        "blurBorderWidth": 0,
         "saturation": 0.3,
         "brightness": 0.1,
         "contrast": 0.3

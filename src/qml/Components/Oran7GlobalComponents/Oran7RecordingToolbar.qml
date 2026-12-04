@@ -135,7 +135,6 @@ Rectangle {
             color: action.primary ? (action.hovered ? Qt.lighter(root.accentColor, root.violetSkin ? 1.025 : 1.08) : root.accentColor)
                 : action.hovered ? Qt.rgba(root.errorColor.r, root.errorColor.g, root.errorColor.b, 0.15) : root.surfaceColor
             border.color: action.activeFocus ? root.accentColor : action.primary ? "#30ffffff" : Qt.rgba(root.errorColor.r, root.errorColor.g, root.errorColor.b, 0.28)
-            Behavior on color { ColorAnimation { duration: 120 } }
         }
     }
     component Oran7AudioSwitch: Oran7StudioSwitch {
@@ -288,7 +287,6 @@ Rectangle {
                         height: audioRow.height; radius: 6
                         color: root.violetSkin ? (systemHover.hovered ? root.hoverColor : "transparent") : systemHover.hovered ? Qt.tint(root.surfaceColor, "#0cffffff") : Qt.darker(root.surfaceColor, 1.16)
                         border.color: root.violetSkin ? "transparent" : root.systemEnabled ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.28) : Qt.rgba(root.borderColor.r, root.borderColor.g, root.borderColor.b, 0.55)
-                        Behavior on color { ColorAnimation { duration: 120 } }
                         HoverHandler { id: systemHover }
                         RowLayout {
                             anchors.fill: parent; anchors.margins: 6; spacing: 4
@@ -338,7 +336,6 @@ Rectangle {
                         height: audioRow.height; radius: 6
                         color: root.violetSkin ? (microphoneHover.hovered ? root.hoverColor : "transparent") : microphoneHover.hovered ? Qt.tint(root.surfaceColor, "#0cffffff") : Qt.darker(root.surfaceColor, 1.16)
                         border.color: root.violetSkin ? "transparent" : root.microphoneEnabled ? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.28) : Qt.rgba(root.borderColor.r, root.borderColor.g, root.borderColor.b, 0.55)
-                        Behavior on color { ColorAnimation { duration: 120 } }
                         HoverHandler { id: microphoneHover }
                         ToolTip.visible: microphoneHover.hovered
                         ToolTip.delay: 600

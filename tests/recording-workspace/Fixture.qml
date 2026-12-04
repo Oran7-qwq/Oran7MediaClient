@@ -17,7 +17,8 @@ Window {
             property string error: ""
             property var statistics: ({})
         }
-        readonly property bool liveBusy: liveSession.busy
+        property bool liveStartPending: false
+        readonly property bool liveBusy: liveStartPending || liveSession.busy
         property var previewComposition: ({})
         property var sceneLayers: []
         property int nextSceneId: 0
@@ -27,7 +28,13 @@ Window {
         property bool sceneLibraryEnabled: false
         property bool windowPresent: true
         property bool showSceneBackdrop: false
-        property Component sceneBackdrop: Component { Rectangle { anchors.fill: parent; color: "white" } }
+        property Component sceneBackdrop: Component {
+            Rectangle {
+                anchors.fill: parent
+                color: "white"
+                required property var frameInfo
+            }
+        }
         property var savedSceneLibrary: ({})
         signal sceneLayerError(int id, string message)
         function addSceneLayer(outputIndex) { return ++nextSceneId }
@@ -44,6 +51,13 @@ Window {
             return ++nextSceneId
         }
         function loadSceneLibrary() { return {ok: true, library: savedSceneLibrary} }
+        property var sourceFrameRates: ({})
+        function setSceneSourceFrameRate(id, fps) {
+            const rates = Object.assign({}, sourceFrameRates)
+            rates[id] = fps
+            sourceFrameRates = rates
+            return true
+        }
         function saveSceneLibrary(library) {
             savedSceneLibrary = JSON.parse(JSON.stringify(library))
             return {ok: true}
@@ -58,7 +72,14 @@ Window {
             return {id: ++nextSceneId, url, file: path, name: "Scene image", width: 128, height: 96}
         }
         function removeSceneLayer(id) { removedSceneId = id }
-        function attachSceneLayer(id, host) { return showSceneBackdrop ? sceneBackdrop.createObject(host) : null }
+        function attachSceneLayer(id, host) {
+            if (!showSceneBackdrop)
+                return null
+            return sceneBackdrop.createObject(host, {frameInfo: {
+                srcWidth: id === 2 ? 1000 : 2560, srcHeight: id === 2 ? 680 : 1440,
+                srcFormatName: "d3d11", dxgiFormatName: "DXGI_FORMAT_B8G8R8A8_UNORM", fps: 60
+            }})
+        }
         function setSceneLayers(layers) {
             sceneLayers = layers
             const primary = layers.find(layer => layer.id === 0)
@@ -87,7 +108,7 @@ Window {
         signal settingsFlushRequested()
         function applyLiveSettings(values) { if (reject || (liveBusy && liveSession.state!=="Streaming")) return {ok:false,msg:"设置被拒绝"}; liveOptions=Object.assign({},liveOptions,values);return {ok:true,msg:"已保存"} }
         function startLive() { if (liveBusy) return false;liveSession.state="Connecting";liveSession.busy=true;return true }
-        function stopLive() { liveSession.state="Stopping" }
+        function stopLive() { if (liveStartPending) liveStartPending = false; else liveSession.state="Stopping" }
         property bool recordingBusy: false
         property bool previewBusy: false
         property string previewState: "Running"

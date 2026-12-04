@@ -1,4 +1,5 @@
 #include "Oran7CaptureFrameConverter.h"
+#include "Oran7WindowCaptureDevicePool.h"
 #include "../Oran7VideoGPURender/Oran7CaptureTextureSlot.h"
 #include "Oran7GlobalHelper.h"
 #include <QSize>
@@ -76,9 +77,15 @@ AVFrame* finishOutput(Oran7CaptureFrameConverter::Frame frame, const AVFrame* so
     frame->color_trc = AVCOL_TRC_BT709;
     return frame.release();
 }
-}
+} // namespace
 struct Oran7CaptureFrameConverter::Oran7Resources
 {
+    // 最后释放设备租约；其余纹理/视图/上下文必须先归还。
+    std::shared_ptr<Oran7CaptureDevice> m_deviceLease;
+    Oran7CaptureContextGuard lockGpu() const
+    {
+        return m_deviceLease ? m_deviceLease->lock() : Oran7CaptureContextGuard();
+    }
     ComPtr<ID3D11Device> m_capDev;
     ComPtr<ID3D11DeviceContext> m_capCtx;
     ComPtr<ID3D11VideoDevice> m_capVideoDev;
@@ -151,9 +158,12 @@ Oran7CaptureFrameConverter::Frame Oran7CaptureFrameConverter::Oran7Resources::al
     return result;
 }
 
-Oran7CaptureFrameConverter::Oran7CaptureFrameConverter(ID3D11Device* device, int fps, FrameTransfer download)
+Oran7CaptureFrameConverter::Oran7CaptureFrameConverter(ID3D11Device* device, int fps, FrameTransfer download,
+                                                       std::shared_ptr<Oran7CaptureDevice> deviceLease)
     : m_impl(std::make_unique<Oran7Resources>())
 {
+    Q_ASSERT(!deviceLease || deviceLease->device().Get() == device);
+    m_impl->m_deviceLease = std::move(deviceLease);
     m_impl->m_fps = fps;
     m_impl->m_download = download;
     m_impl->m_capDev = device;
@@ -188,6 +198,7 @@ Oran7CaptureFrameConverter::Frame Oran7CaptureFrameConverter::recording(const AV
 Oran7CaptureFrameConverter::Oran7PreviewResult Oran7CaptureFrameConverter::preview(const AVFrame* source)
 {
     Q_ASSERT(m_impl->m_owner == QThread::currentThread());
+    const auto guard = m_impl->lockGpu();
     Oran7PreviewResult result;
     if (!source || source->format != AV_PIX_FMT_D3D11 || !source->data[0] || !m_impl->m_capDev)
     {
@@ -277,6 +288,7 @@ bool Oran7CaptureFrameConverter::Oran7Resources::ensurePreviewPool(int w, int h)
 
 int Oran7CaptureFrameConverter::Oran7Resources::downloadFrame(AVFrame* result, const AVFrame* input)
 {
+    const auto guard = lockGpu();
     if (m_download)
         return m_download(result, input, 0);
     if (input->hw_frames_ctx)
@@ -461,11 +473,11 @@ AVFrame* Oran7CaptureFrameConverter::Oran7Resources::convertRecordingFrame(const
     return finishOutput(std::move(dst), hwFrame);
 }
 
-AVFrame* Oran7CaptureFrameConverter::Oran7Resources::convertRecordingWithProcessor(const AVFrame* frame, int width,
-                                                                                   int height,
-                                                                                   const Oran7CaptureComposition::Oran7Blit& blit,
-                                                                                   const Oran7CaptureComposition& composition)
+AVFrame* Oran7CaptureFrameConverter::Oran7Resources::convertRecordingWithProcessor(
+    const AVFrame* frame, int width, int height, const Oran7CaptureComposition::Oran7Blit& blit,
+    const Oran7CaptureComposition& composition)
 {
+    const auto guard = lockGpu();
     if (!frame || !frame->data[0] || !m_capVideoDev || !m_capVideoCtx || !m_capCtx || width <= 0 || height <= 0 ||
         (width & 1) || (height & 1))
         return nullptr;

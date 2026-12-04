@@ -1,5 +1,6 @@
 #include "Oran7StartupCoordinator.h"
 #include "Oran7StartupActivityItem.h"
+#include <QColor>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -42,8 +43,16 @@ int main(int argc, char** argv)
                 else {
                     auto* button = window->findChild<QQuickItem*>("startupClose");
                     if (!button) { acted = false; return; }
-                    const auto point = button->mapToScene(QPointF(button->width()/2, button->height()/2));
-                    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+                    const auto point = button->mapToScene(QPointF(button->width()/2, button->height()/2)).toPoint();
+                    auto* background = button->property("background").value<QQuickItem*>();
+                    QTest::mouseMove(window, QPoint(32, 29));
+                    QTest::mouseMove(window, point);
+                    if (!background || !button->property("hovered").toBool()
+                        || background->property("color").value<QColor>() != QColor("#f7ebee")) {
+                        std::fprintf(stderr, "FAIL: startup close hover must display its final color immediately\n");
+                        acted = false;
+                    }
+                    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
                 }
             });
         });

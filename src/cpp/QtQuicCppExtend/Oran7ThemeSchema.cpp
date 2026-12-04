@@ -91,6 +91,10 @@ Fields component(const QString& name)
     {
         Fields fields{{"rowTextColor", {Type::OptionalColor}}, {"listViewFontPixelSize", {Type::Integer, 7, 20}}};
         add(fields, {"colorPrimaryBase", "textColorBase", "rowBackgroundColor", "rowAccentColor"}, {Type::Color});
+        // 旧版自定义主题可以省略新增的可选外观字段。
+        add(fields, {"rowBackgroundOpacity", "rowBlurAmount"}, {Type::Number, 0, 1, {}, false});
+        add(fields, {"rowBlurSaturation", "rowBlurContrast"}, {Type::Number, -1, 1, {}, false});
+        fields.insert("rowBlurEnabled", {Type::Boolean, 0, 0, {}, false});
         for (const auto& alias : Oran7ThemeProfile::PlaylistAliases)
             fields.insert(QLatin1String(alias.key), {Type::Color});
         return fields;
@@ -109,9 +113,25 @@ Fields component(const QString& name)
     if (name == "Oran7ProgressSlider")
         return {{"moveThreshold", {Type::LegacyInteger, 0, 4096}}};
     if (name == "Oran7VideoPlayer")
-        return {{"ScaleMode", choice({"Fit", "Fill"})}};
+    {
+        Fields fields{{"ScaleMode", choice({"Fit", "Fill"})}};
+        // 弹幕设置是后加的，旧 profile 可以缺省，由组件 JSON 默认值补齐。
+        fields.insert("DanmakuOpacity", {Type::Number, 0.1, 1.0, {}, false});
+        fields.insert("DanmakuDensity", {Type::Number, 0.1, 1.0, {}, false});
+        fields.insert("DanmakuHeightRatio", {Type::Number, 0.25, 1.0, {}, false});
+        fields.insert("DanmakuFontSize", {Type::Integer, 12, 48, {}, false});
+        return fields;
+    }
     if (name == "Oran7ScreenCapture")
         return {{"ScaleMode", choice({"Fit", "Fill"})}, {"workspaceSkin", choice({"default", "violet"})}};
+    if (name == "Oran7CoverWall")
+    {
+        Fields fields;
+        fields.insert("maskColor", {Type::Color, 0, 0, {}, false});
+        fields.insert("maskOpacity", {Type::Number, 0.0, 1.0, {}, false});
+        fields.insert("playingAccentColor", {Type::Color, 0, 0, {}, false});
+        return fields;
+    }
 
     Fields fields;
     addBlur(fields);
@@ -127,6 +147,9 @@ Fields component(const QString& name)
         {
             fields.insert("progressVisibleBar_dynamicGradientEnabled", {Type::Boolean});
             fields.insert("progressVisibleBar_ColorIndex", {Type::Integer, 0, 19});
+            fields.insert("backgroundColor", {Type::Color, 0, 0, {}, false});
+            fields.insert("backgroundOpacity", {Type::Number, 0, 1, {}, false});
+            fields.insert("blurBorderWidth", {Type::Integer, 0, 6, {}, false});
         }
         return fields;
     }
@@ -134,6 +157,13 @@ Fields component(const QString& name)
     {
         fields.insert("textColorBase", {Type::Color});
         fields.insert("textSizeBase", {Type::Number, 12, 40});
+        if (name == "Oran7MusicLyricsWindow")
+        {
+            // 旧版自定义主题可以缺省新增的背景字段。
+            fields.insert("backgroundColor", {Type::Color, 0, 0, {}, false});
+            fields.insert("backgroundOpacity", {Type::Number, 0, 1, {}, false});
+            fields.insert("blurBorderWidth", {Type::Integer, 0, 6, {}, false});
+        }
         if (name == "Oran7MusicLyricsIsland")
         {
             fields.insert("floatingBackdropColor", {Type::Color});

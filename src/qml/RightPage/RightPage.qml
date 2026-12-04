@@ -4,6 +4,7 @@ import QtQuick.Controls
 import Client 1.0
 import "./TopMenuBar"
 import "../Basic"
+import "../Components/Oran7GlobalComponents"
 import "./MainStackView"
 
 import Oran7UI.Impl
@@ -12,6 +13,7 @@ import BilibiliAuth 1.0
 Rectangle {
     id: root
     clip: false
+    property bool renderingActive: true
 
     readonly property bool initialPageReady: mainStackView.currentItem !== null
         && mainStackView.currentItem.width > 0 && mainStackView.currentItem.height > 0
@@ -19,18 +21,35 @@ Rectangle {
     property int topBarHeight: Oran7Theme.Oran7MainGUI.topBarDefaultHeight
     // 主窗口显式传入展开状态，页面只上报底部播放栏是否需要显示。
     property bool captionExpanded: true
+    property bool captionWidthAnimating: false
     property bool windowButtonsHovered: false
-    readonly property var videoPage: mainStackView.currentItem !== null
-        && mainStackView.currentItem.pageName === "VideoPlayerPage" ? mainStackView.currentItem : null
+    property real musicBottomInset: 0
+    readonly property alias stackViewport: mainStackView
+    readonly property string currentStackName: mainStackView.currentStackName
+    readonly property var videoPage: currentStackName === "VideoPlayerStack" ? mainStackView.currentItem : null
     readonly property real videoControlsOpacity: videoPage ? videoPage.windowControlsOpacity : 1
     readonly property real networkLatencyOpacity: videoPage ? videoPage.networkLatencyOpacity : 1
     function wakeVideoControls() {
         if (videoPage && videoPage.isActive && videoPage.playbackView) videoPage.wakeControls()
     }
-    readonly property bool musicPageActive: mainStackView.currentItem !== null
-        && (mainStackView.currentItem.pageName === "LocalMusicPage"
-            || mainStackView.currentItem.pageName === "SearchMusicPage"
-            || mainStackView.currentItem.pageName === "QQMusicPage")
+    readonly property bool musicTerminalActive: currentStackName === "MusicTerminalStack"
+    readonly property bool musicPageActive: musicTerminalActive || currentStackName === "IntegratedMusicStack"
+    readonly property bool recommendationQueueOpen: recommendationDrawer.opened
+    readonly property bool recommendationQueueVisible: recommendationDrawer.visible
+    property Item recommendationOverlayHost: null
+    property real recommendationOverlayZ: 1
+
+    function toggleRecommendationQueue() {
+        recommendationDrawer.toggle()
+    }
+
+    function navigateTo(stackName) {
+        return mainStackView.navigateTo(stackName)
+    }
+    // 导航项悬停/空闲时提前孵化重页面，避免首次点击才创建整棵播放列表。
+    function preloadStack(stackName) {
+        return mainStackView.preloadStack(stackName)
+    }
 
     //===================background 动态渐变效果 - 在启用============
     // 创建渐变层
@@ -163,11 +182,14 @@ Rectangle {
     //========================Ui ---->顶部=====================//
     Rectangle {
         id: topBarRect
-        height: root.topBarHeight
+        // 折叠导航时，服务页签仍放在原生窗口按钮和标题栏拖动区下方。
+        height: root.musicTerminalActive ? Math.max(root.topBarHeight, Oran7Theme.Oran7MainGUI.topBarDefaultHeight)
+                                         : root.topBarHeight
         property bool haideUI: false
         // height:0
         Behavior on height {
             NumberAnimation {
+                id: topBarHeightAnimation
                 duration: 300
                 easing.type: Easing.OutCubic
             }
@@ -235,6 +257,9 @@ Rectangle {
     //=============  MainStackView  ===============
     MainStackView {
         id: mainStackView
+        renderingActive: root.renderingActive
+        viewportTransitionRunning: root.captionWidthAnimating || topBarHeightAnimation.running
+            || root.Window.window?.interactiveResizing === true
         anchors.top: topBarRect.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -242,151 +267,41 @@ Rectangle {
         anchors.bottomMargin: root.captionExpanded ? 7 : 0
         clip: true
 
-        initialItem: Qt.createComponent(BasicConfig.getUrl(BasicConfig.videoPlayerPage)).createObject(mainStackView, {
-            "pageName": "VideoPlayerPage",
-            "windowButtonsHovered": Qt.binding(function() { return root.windowButtonsHovered })
+        preloadStacks: ["MusicTerminalStack", "IntegratedMusicStack", "ScreenCaptureStack"]
+        pageInitialProperties: ({
+            VideoPlayerStack: {
+                windowButtonsHovered: Qt.binding(function() { return root.windowButtonsHovered })
+            },
+            MusicTerminalStack: {
+                bottomOverlayInset: Qt.binding(function() { return root.musicBottomInset }),
+                qqAccountSession: Client.qqMusic,
+                qqMusicService: Client.qqMusicService,
+                qqLikedModel: Client.tracks.qqLiked,
+                qqSearchModel: Client.tracks.qqSearch
+            },
+            IntegratedMusicStack: {
+                bottomOverlayInset: Qt.binding(function() { return root.musicBottomInset })
+            }
         })
+    }
 
-        signal upDateStack
+    Oran7RecommendationDrawer {
+        id: recommendationDrawer
+        anchors.top: mainStackView.top
+        anchors.bottom: mainStackView.bottom
+        anchors.right: parent.right
+        width: Math.min(440, parent.width)
+        z: 1
+        overlayHost: root.recommendationOverlayHost
+        overlayZ: root.recommendationOverlayZ
+        available: root.musicPageActive
+        bottomOverlayInset: root.musicBottomInset
+    }
 
-        function popPage() {
-            if (mainStackView.depth <= 1)
-                return;
-            mainStackView.pop(StackView.Immediate);
-
-            mainStackView.upDateStack();
-        }
-
-        //========<Page Manager>=========//
-        property var pageManager: ({
-                //cache
-                cache: {},
-                // get Or create page
-                getPage: function (url, pageName) {
-                    if (this.cache[pageName]) {
-                        return this.cache[pageName];
-                    }
-
-                    //Create
-                    var component = Qt.createComponent(url);
-                    if (component.status === Component.Ready) {
-                        var properties = { "pageName": pageName };
-                        if (pageName === "VideoPlayerPage")
-                            properties.windowButtonsHovered = Qt.binding(function() { return root.windowButtonsHovered });
-                        if (pageName === "QQMusicPage") {
-                            properties.accountSession = Client.qqMusic;
-                            properties.musicService = Client.qqMusicService;
-                            properties.likedModel = Client.tracks.qqLiked;
-                            properties.searchModel = Client.tracks.qqSearch;
-                        }
-                        var page = component.createObject(mainStackView, properties);
-                        //cache this page
-                        this.cache[pageName] = page;
-                        return page;
-                    }
-
-                    console.warn("Failed load the Component.", url, pageName, component.errorString());
-                    return null;
-                },
-
-                //navigate
-                navigateTo: function (url, pageName) {
-                    // 先检查栈中是否已有该页面
-                    var existingStackPage = null;
-                    for (var i = 0; i < mainStackView.depth; i++) {
-                        var stackPage = mainStackView.get(i, StackView.DontLoad);
-                        if (stackPage && stackPage.pageName === pageName) {
-                            existingStackPage = stackPage;
-                            break;
-                        }
-                    }
-
-                    if (existingStackPage) {
-                        // 如果栈中已有该页面，弹出到它
-                        mainStackView.pop(existingStackPage, StackView.Immediate);
-                        // 确保使用的是栈中的实例更新缓存
-                        this.cache[pageName] = existingStackPage;
-                    } else {
-                        // 如果栈中没有该页面，从缓存获取或创建新实例
-                        var page = this.getPage(url, pageName);
-                        if (!page)
-                            return;
-
-                        mainStackView.push(page, {
-                            "pageName": pageName
-                        }, StackView.Immediate);
-                    }
-                }
-            })
-
-        Connections {
-            target: BasicConfig
-            function onPushVideoPlayerStackInto_RightPageMainStackView() {
-                mainStackView.pageManager.navigateTo(BasicConfig.getUrl(BasicConfig.videoPlayerPage), "VideoPlayerPage");
-                mainStackView.upDateStack();
-            }
-            function onPushSearchMusicStackInto_RightPageMainStackView() {
-                mainStackView.pageManager.navigateTo(BasicConfig.getUrl(BasicConfig.searchMusicPage), "SearchMusicPage");
-                BasicConfig.triggerLoad_localMusicList_Aniamtion(0);
-                mainStackView.upDateStack();
-            }
-            function onPushQQMusicStackInto_RightPageMainStackView() {
-                mainStackView.pageManager.navigateTo(BasicConfig.getUrl(BasicConfig.qqMusicPage), "QQMusicPage");
-                mainStackView.upDateStack();
-            }
-            function onPushLocalMusicStackInto_RightPageMainStackView() {
-                mainStackView.pageManager.navigateTo(BasicConfig.getUrl(BasicConfig.localMusicPage), "LocalMusicPage");
-                BasicConfig.triggerLoad_localMusicList_Aniamtion(0);
-                mainStackView.upDateStack();
-            }
-            function onPushScreenCaptureStackInto_RightPageMainStackView() {
-                mainStackView.pageManager.navigateTo(BasicConfig.getUrl(BasicConfig.screenCapturePage), "ScreenCapturePage");
-                mainStackView.upDateStack();
-            }
-        }
-
-        Connections {
-            target: mainStackView
-            function onUpDateStack() {
-                if (!mainStackView.currentItem) {
-                    console.warn("No current item in StackView");
-                    return;
-                }
-
-                BasicConfig.clearElementBackgroundColorInLeftPage();
-
-                var pageName = mainStackView.currentItem.pageName;
-                if (!pageName) {
-                    console.warn("Current item has no pageName property");
-                    return;
-                }
-
-                var pageMap = {
-                    "VideoPlayerPage": function () {
-                        BasicConfig.focusCurrent_SelectedMenuModel("VideoPlayerPage");
-                    },
-                    "SearchMusicPage": function () {
-                        BasicConfig.focusCurrent_SelectedMenuModel("SearchMusicPage");
-                    },
-                    "QQMusicPage": function () {
-                        BasicConfig.focusCurrent_SelectedMenuModel("QQMusicPage");
-                    },
-                    "LocalMusicPage": function () {
-                        BasicConfig.focusCurrent_SelectedMenuModel("LocalMusicPage");
-                    },
-                    "ScreenCapturePage": function () {
-                        BasicConfig.focusCurrent_SelectedMenuModel("ScreenCapturePage");
-                    }
-                };
-                //Control leftPageMenuElement SelectedStatue
-                if (pageMap[pageName])
-                    pageMap[pageName]();
-
-            }
-        }
-
-        Component.onCompleted: {
-            start_gradientLayerColorAnimation = false;
+    Connections {
+        target: BasicConfig
+        function onOpenNeteaseLoginPopup() {
+            mainStackView.navigateTo("MusicTerminalStack", terminal => terminal.openNeteaseLogin())
         }
     }
 }

@@ -39,7 +39,17 @@ void Oran7PointerParallax::setMaximumOffset(qreal value)
     if (m_maximumOffset == value)
         return;
     m_maximumOffset = value;
+    m_waitForPointerMove = false;
     emit maximumOffsetChanged();
+    updateTracking();
+}
+
+void Oran7PointerParallax::setSuspended(bool suspended)
+{
+    if (m_suspended == suspended)
+        return;
+    m_suspended = suspended;
+    emit suspendedChanged();
     updateTracking();
 }
 
@@ -64,17 +74,32 @@ void Oran7PointerParallax::setOffset(QPointF offset)
 void Oran7PointerParallax::updateTracking()
 {
     const auto *host = window();
-    const bool shouldTrack = m_active && isVisible() && width() > 0 && height() > 0
+    const bool shouldTrack = m_active && !m_suspended && isVisible() && width() > 0 && height() > 0
         && m_maximumOffset > 0 && host && host->isVisible()
         && host->visibility() != QWindow::Minimized;
     const bool wasTracking = tracking();
     if (shouldTrack) {
-        if (!wasTracking)
+        if (!wasTracking) {
+            if (m_resumePending) {
+                // 点任务栏恢复时鼠标位置通常已改变，先保留最后画面，等真实移动再接续。
+                m_resumePointerPosition = QCursor::pos();
+                m_waitForPointerMove = true;
+                m_resumePending = false;
+            }
             m_timer.start();
+        }
         sample();
     } else {
         m_timer.stop();
-        setOffset({});
+        // 后台挂起只停采样，保留最后位置；恢复时不再先回中心再追鼠标。
+        // 用户关闭视差或移除有效范围时仍明确归零。
+        if (!m_active || m_maximumOffset <= 0 || width() <= 0 || height() <= 0) {
+            m_resumePending = false;
+            m_waitForPointerMove = false;
+            setOffset({});
+        } else if (wasTracking && (m_suspended || (host && (!host->isVisible() || host->visibility() == QWindow::Minimized)))) {
+            m_resumePending = true;
+        }
     }
     if (wasTracking != tracking())
         emit trackingChanged();
@@ -82,5 +107,9 @@ void Oran7PointerParallax::updateTracking()
 
 void Oran7PointerParallax::sample()
 {
-    setOffset(offsetForPosition(mapFromGlobal(QCursor::pos()), QSizeF(width(), height()), m_maximumOffset));
+    const auto position = QCursor::pos();
+    if (m_waitForPointerMove && position == m_resumePointerPosition)
+        return;
+    m_waitForPointerMove = false;
+    setOffset(offsetForPosition(mapFromGlobal(position), QSizeF(width(), height()), m_maximumOffset));
 }

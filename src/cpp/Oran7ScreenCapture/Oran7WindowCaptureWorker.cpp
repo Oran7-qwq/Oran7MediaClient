@@ -1,6 +1,9 @@
 #include "Oran7WindowCaptureWorker.h"
 #include "Oran7CaptureFrameConverter.h"
+#include "Oran7WindowCaptureDevicePool.h"
 #include "Oran7WindowCaptureAbi.h"
+#include "Oran7WindowCaptureTiming.h"
+#include <QDebug>
 #include <QElapsedTimer>
 #include <QScopeGuard>
 #include <QThread>
@@ -224,14 +227,11 @@ QString Oran7WindowCaptureWorker::capture()
     const bool subscribed = SUCCEEDED(target->add_Closed(closed.Get(), &closedToken));
     const auto event = qScopeGuard([&] { if (subscribed) target->remove_Closed(closedToken); });
 
-    ComPtr<ID3D11Device> device;
-    ComPtr<ID3D11DeviceContext> context;
-    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-            nullptr, 0, D3D11_SDK_VERSION, device.GetAddressOf(), nullptr, context.GetAddressOf())))
+    const auto deviceLease = Oran7WindowCaptureDevicePool::acquireDefault();
+    if (!deviceLease)
         return QStringLiteral("无法创建窗口采集设备");
-    ComPtr<ID3D11Multithread> multithread;
-    if (SUCCEEDED(context.As(&multithread)))
-        multithread->SetMultithreadProtected(TRUE);
+    const auto& device = deviceLease->device();
+    const auto& context = deviceLease->context();
     ComPtr<IDXGIDevice> dxgi;
     ComPtr<IInspectable> wrappedDevice;
     ComPtr<IInspectable> graphicsDevice;
@@ -254,10 +254,14 @@ QString Oran7WindowCaptureWorker::capture()
     ComPtr<Wgc::SessionCursor> cursor;
     if (SUCCEEDED(session->QueryInterface(Wgc::cursorId, reinterpret_cast<void**>(cursor.GetAddressOf()))))
         cursor->put_IsCursorCaptureEnabled(m_drawMouse);
+    const auto intervalResult = Oran7WindowCaptureTiming::removeSystemFrameLimit(session.Get());
+    if (FAILED(intervalResult) && intervalResult != E_NOINTERFACE)
+        qWarning().nospace() << "[窗口采集] 无法移除系统更新间隔限制，保留系统默认值，HRESULT=0x"
+                             << Qt::hex << quint32(intervalResult);
     if (FAILED(session->StartCapture()))
         return QStringLiteral("无法启动窗口采集");
 
-    Oran7CaptureFrameConverter converter(device.Get(), m_fps);
+    Oran7CaptureFrameConverter converter(device.Get(), m_fps, nullptr, deviceLease);
     QElapsedTimer clock;
     clock.start();
     const qint64 interval = 1000000000 / std::max(1, m_fps);
@@ -331,6 +335,7 @@ QString Oran7WindowCaptureWorker::capture()
             // 静止窗口不保证继续产帧，开始编码时沿用上一张有效预览纹理。
             if (outputActive && !hasOutput && lastFrame)
             {
+                const auto guard = deviceLease->lock();
                 auto* texture = reinterpret_cast<ID3D11Texture2D*>(lastFrame->data[0]);
                 ComPtr<IDXGIKeyedMutex> mutex;
                 if (SUCCEEDED(texture->QueryInterface(IID_PPV_ARGS(&mutex))) && mutex->AcquireSync(0, 0) == S_OK)
