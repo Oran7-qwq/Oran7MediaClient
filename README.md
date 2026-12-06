@@ -182,6 +182,5 @@ cmake --build --preset release
 <p align="center">
   <strong>Oran7MediaClient</strong><br>
   <sub>听喜欢的音乐，看想看的画面。</sub>
-<<<<<<< HEAD
 </p>
 
