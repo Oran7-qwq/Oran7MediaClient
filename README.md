@@ -68,7 +68,7 @@ Oran7MediaClient 是一款基于 **C++ 与 Qt Quick / QML** 的 Windows 桌面�
   </a>
 </p>
 
-<p align="center"><sub>高位深处理 · HDR / SDR 输出适配 · 沉浸播放 · 进度记忆</sub></p>
+<p align="center"><sub>高位深处理 · HDR / SDR 输出适配 · 沉浸播放 · THE-TRUE 无边框</sub></p>
 
 <details>
 <summary>关于 HDR 展示</summary>
