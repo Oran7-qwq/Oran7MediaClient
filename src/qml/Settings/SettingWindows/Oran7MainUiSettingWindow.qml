@@ -80,11 +80,12 @@ Oran7SettingsPanel {
                     id: preferencesGroup
                     objectName: "uiPreferencesGroup"
                     preferences: root.preferences
+                    index: 0
                 }
                 // ~~~~~ Oran7SettingWindow ~~~~~
                 Oran7SettingItem{
                     id:settingWindowSettings
-                    index: 0
+                    index: 1
                     text:qsTranslate("Oran7Ui", "设置窗口")
                     fontBold:true
                     gradientMaskEnabled: true
@@ -150,7 +151,7 @@ Oran7SettingsPanel {
                     id:mainWindowBackGroundSettings
                     objectName: "mainWindowBackgroundSettings"
                     text:qsTranslate("Oran7Ui", "主界面背景")
-                    index: 1
+                    index: 2
                     fontBold: true
                     gradientMaskEnabled: true
 
@@ -281,7 +282,7 @@ Oran7SettingsPanel {
                 // ~~~~~ Oran7CaptionBar Settings ~~~~~
                 Oran7SettingItem{
                     id:captionBarSettings
-                    index: 2
+                    index: 3
                     text:qsTranslate("Oran7Ui", "标题栏设置")
                     fontBold:true
                     gradientMaskEnabled: true
@@ -338,7 +339,7 @@ Oran7SettingsPanel {
                         // --- CaptionIconColor ---
                         Oran7ColorSettingGroup{
                             title:qsTranslate("Oran7Ui", "标题栏图标颜色")
-                            checkedColor: Oran7Theme.Oran7CaptionBar[colorToken+"-6"]
+                            checkedColor: Oran7Theme.Oran7CaptionBar[colorToken] ?? Oran7Theme.Oran7CaptionBar[colorToken + "-6"]
                             componentName: "Oran7CaptionBar"
                             colorToken:"iconColorBase"
                             onEnterOfTextFiled: function(text){
@@ -351,7 +352,7 @@ Oran7SettingsPanel {
                         // --- CaptionTextColor ---
                         Oran7ColorSettingGroup{
                             title:qsTranslate("Oran7Ui", "标题栏文字颜色")
-                            checkedColor: Oran7Theme.Oran7CaptionBar[colorToken+"-6"]
+                            checkedColor: Oran7Theme.Oran7CaptionBar[colorToken] ?? Oran7Theme.Oran7CaptionBar[colorToken + "-6"]
                             componentName: "Oran7CaptionBar"
                             colorToken:"textColorBase"
                             onEnterOfTextFiled: function(text){

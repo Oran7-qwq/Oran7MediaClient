@@ -14,6 +14,7 @@
 #include <QList>
 #include <QVariantMap>
 #include <QVariantList>
+#include <QUrl>
 #include <memory>
 
 class QQmlApplicationEngine;
@@ -30,6 +31,7 @@ class Oran7TrackMetadataService;
 class Oran7LegacyServerClient;
 class Oran7AudioEffects;
 class Oran7AudioVisualizer;
+class Oran7ShaderPrecompiler;
 Q_MOC_INCLUDE("Oran7AudioVisualizer.h")
 struct ID3D11Device;
 
@@ -111,6 +113,9 @@ public:
                                                        bool drawMouse, bool debugLog);
     Q_INVOKABLE bool screenCaptureRecording() const;
 
+    // 异步将 QSB 内的 HLSL 5.0 预编译为 DXBC 并做磁盘缓存，避免 GUI 线程首帧同步编译卡顿。
+    Q_INVOKABLE QUrl prepareShader(const QUrl& sourceUrl);
+
     // 陈旧自定义服务端兼容入口，默认未启用。
     Q_INVOKABLE void validateLogin(QString username, QString password);
 
@@ -131,6 +136,7 @@ signals:
     void onlineLyricsNotFound();
     void videoRenderInfoUpdated(const QVariantMap& info);
     void screenCaptureApplyFinished(bool ok, const QString& message);
+    void shaderPrepared(const QUrl& sourceUrl, const QUrl& readyUrl);
     void loginSuccess(QString username);
     void loginInputFormatValid(int errorFormatCode);
 
@@ -186,6 +192,7 @@ private:
     std::unique_ptr<Oran7ConfigBinding> m_configBinding;
     std::unique_ptr<Oran7TrackMetadataService> m_metadataService;
     std::unique_ptr<Oran7LegacyServerClient> m_legacyClient;
+    std::unique_ptr<Oran7ShaderPrecompiler> m_shaderPrecompiler;
 
 };
 

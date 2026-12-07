@@ -8,6 +8,10 @@
         "backgroundColor": "#ffffff",
         "backgroundOpacity": 0.02,
         "blurBorderWidth": 0,
+        "vinylEnabled": true,
+        "vinylStyle": "acrylic",
+        "vinylOpacity": 0.55,
+        "lyricDepthBlurEnabled": true,
         "saturation": 0.3,
         "brightness": 0.1,
         "contrast": 0.3

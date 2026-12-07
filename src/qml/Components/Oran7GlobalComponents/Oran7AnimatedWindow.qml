@@ -56,6 +56,8 @@ Item {
     property color textColor: "white"
     property color fullscreenColor: "white"
     property bool showCloseButton: true   // 是否显示内置关闭按钮
+    // 为 true 时打开直接就位全屏（交给外部自定义全屏入场转场揭幕），关闭仍保留回缩动画。
+    property bool instantOpen: false
     // 开关动画固定排版再缩放；普通窗口拉伸实时排版，不拉伸文字。
     // 默认关闭，保留其它宿主原有的几何与合成方式。
     property bool stableContentGeometry: false
@@ -176,6 +178,23 @@ Item {
         startStateChanged();
 
         // 5. 设置 appContainer 初始状态
+        if (instantOpen) {
+            appContainer.x = 0;
+            appContainer.y = 0;
+            appContainer.width = animationWrapper.width;
+            appContainer.height = animationWrapper.height;
+            appContainer.radius = 0;
+            appContainer.color = fullscreenColor;
+            rotationX.angle = 0;
+            rotationY.angle = 0;
+            windowContent.opacity = 1;
+            visible = true;
+            state = "fullscreenState";
+            isAnimating = false;
+            _updateThemeOpenCount();
+            return;
+        }
+
         appContainer.x = startState.x;
         appContainer.y = startState.y;
         appContainer.width = startState.width;
@@ -316,6 +335,7 @@ Item {
     transitions: [
         Transition {
             from: "iconState"; to: "fullscreenState"
+            enabled: !animationWrapper.instantOpen
             onRunningChanged: if (!running) animationWrapper.isAnimating = false
 
             ParallelAnimation {

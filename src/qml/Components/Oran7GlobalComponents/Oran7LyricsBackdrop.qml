@@ -14,9 +14,14 @@ Item {
     property real brightness: 0.1
     property real contrast: 0.3
     property real borderWidth: 0
-    readonly property int maximumTextureEdge: 768
+    readonly property int maximumTextureEdge: 1920
     property size sampleSize: Qt.size(1, 1)
     readonly property bool samplingLive: renderingActive && !transitionActive && !geometryTimer.running
+    // 清晰壁纸与氛围模糊通过 MultiEffect 平滑过渡模糊度，不重建采样纹理。
+    property real animatedBlurFactor: blurEnabled ? 1.0 : 0.0
+    Behavior on animatedBlurFactor {
+        NumberAnimation { duration: 360; easing.type: Easing.InOutCubic }
+    }
 
     function commitSampling(initialFrame) {
         if (!renderingActive || (transitionActive && !initialFrame) || !backgroundSource) return
@@ -72,23 +77,24 @@ Item {
             // 保留空 sourceRect：Qt 在实际采样时使用源的完整当前尺寸。
             // 不能缓存源的旧宽高，否则最大化还原中的在途采样会把背景缩到左上角。
             live: root.samplingLive
-            visible: !root.blurEnabled
+            visible: !lyricsBackdropEffect.visible
             smooth: true
         }
         MultiEffect {
+            id: lyricsBackdropEffect
             objectName: "lyricsBackdropEffect"
             anchors.fill: parent
             source: capture
-            visible: root.blurEnabled
+            visible: root.animatedBlurFactor > 0.001
             autoPaddingEnabled: false
-            blurEnabled: root.blurEnabled
-            // 低分辨率下维持原磨砂的大致视觉半径，不再制作全屏圆角遮罩。
+            blurEnabled: root.animatedBlurFactor > 0.001
+            // 平滑插值模糊度与色彩参数，在「清晰壁纸」与「氛围模糊」间无跳变切换。
             blurMax: 32
-            blur: Math.min(1, 31.2 / (32 * Math.max(root.width / sampledBackdrop.width,
+            blur: root.animatedBlurFactor * Math.min(1, 31.2 / (32 * Math.max(root.width / sampledBackdrop.width,
                                                   root.height / sampledBackdrop.height, 1)))
-            saturation: root.saturation
-            brightness: root.brightness
-            contrast: root.contrast
+            saturation: root.saturation * root.animatedBlurFactor
+            brightness: root.brightness * root.animatedBlurFactor
+            contrast: root.contrast * root.animatedBlurFactor
         }
     }
     Rectangle {

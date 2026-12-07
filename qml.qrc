@@ -114,6 +114,10 @@
         <file>src/qml/Components/Oran7GlobalComponents/Oran7LyricsView.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7LyricsStage.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7LyricsBackdrop.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7LyricsVinylDisc.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7LyricsStyleMenu.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7LyricsEndfieldTransition.qml</file>
+        <file>src/qml/Components/Oran7GlobalComponents/Oran7BottomSnowOverlay.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7MusicPlayControls.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7LyricsIsland.qml</file>
         <file>src/qml/Components/Oran7GlobalComponents/Oran7LyricsIslandState.qml</file>

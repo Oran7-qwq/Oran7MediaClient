@@ -51,6 +51,8 @@ Rectangle {
     readonly property bool windowButtonsHovered: __windowButtonsLoader.item
         ? __windowButtonsLoader.item.hovered : false
     readonly property Item minimizeButtonItem: __windowButtonsLoader.item?.minimizeButtonItem ?? null
+    readonly property real windowButtonsWidth: __windowButtonsLoader.width > 0
+        ? __windowButtonsLoader.width : Oran7Theme.Oran7MainGUI.topBarDefaultHeight * 3
 
     property var returnCallback: () => {}
     property var themeCallback: () => {}

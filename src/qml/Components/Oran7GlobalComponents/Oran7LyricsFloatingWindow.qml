@@ -30,8 +30,15 @@ Window {
     property int lyricFontSize: typeof Oran7Theme.Oran7MusicLyricsIsland.lyricsFontSize === "number"
         ? Oran7Theme.Oran7MusicLyricsIsland.lyricsFontSize : 20                          // 歌词字号
     readonly property string backgroundImage: Oran7Theme.Oran7MusicLyricsIsland.backgroundImage_url
+    readonly property url safeBackgroundImage: {
+        var s = String(backgroundImage || "")
+        if (!s) return ""
+        if (s.indexOf("://") >= 0 || s.indexOf("qrc:") === 0) return s
+        return "file:///" + s.replace(/\\/g, "/")
+    }
     readonly property bool useBackgroundImage: windowOpacity > 0 && backgroundImage.length > 0
         && Oran7Theme.Oran7MusicLyricsIsland.backgroundImageEnabled
+    readonly property bool imageBlurEnabled: Oran7Theme.Oran7MusicLyricsIsland.blurEffectEnabled === true
 
     property int lyricsHeight: 52
     // 歌名和歌词共用用户设定的高度，切歌等待新歌词时也保持窗口尺寸。
@@ -230,7 +237,7 @@ Window {
     // 主窗口最小化时，Tool 子窗口会被系统跟着最小化/隐藏；
     // 桌面歌词要求常驻屏幕：延时到系统最小化完成后重新 show + raise，保持置顶可见。
     //
-    // ⚠ 信号名必须是 visibilityChanged。Window（QQuickWindow/QWindow）没有
+    // 信号名必须是 visibilityChanged。Window（QQuickWindow/QWindow）没有
     // minimizedChanged —— 最小化是通过 visibility 属性表达的（QWindow::Visibility）。
     // 名字写错不会报错，只会静默失效：处理函数永远不被调用，这段恢复逻辑等于没写。
     Connections {
@@ -299,7 +306,7 @@ Window {
         height: root.windowOpacity > 0 ? capsuleSurface.height : lyricsIsland.height
         radius: capsuleBackdrop.radius
         antialiasing: true
-        color: Qt.rgba(0, 0, 0, root.useBackgroundImage ? 1 : root.windowOpacity * capsuleBackdrop.color.a)
+        color: Qt.rgba(0, 0, 0, root.useBackgroundImage ? root.windowOpacity : root.windowOpacity * capsuleBackdrop.color.a)
         visible: false
     }
 
@@ -333,10 +340,52 @@ Window {
             color: Oran7Theme.Oran7MusicLyricsIsland["floatingBackdropColor-6"]
             opacity: root.windowOpacity
         }
+
+        // 自定义背景图的离屏采样源（向外扩展 blurPadding，避免 Oran7BlurCard 边缘出现暗边）
+        Image {
+            id: customBackdropSource
+            x: -islandBlurCard.blurPadding
+            y: -islandBlurCard.blurPadding
+            width: parent.width + islandBlurCard.blurPadding * 2
+            height: parent.height + islandBlurCard.blurPadding * 2
+            visible: false
+            source: root.useBackgroundImage && root.imageBlurEnabled ? root.safeBackgroundImage : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: true
+            smooth: true
+            mipmap: true
+        }
+
+        // 与 BottomPage 一致的 Oran7BlurCard 磨砂模糊层（启用背景图片且开启模糊时生效）
+        Oran7BlurCard {
+            id: islandBlurCard
+            objectName: "floatingIslandBlurBackdrop"
+            anchors.fill: parent
+            visible: root.useBackgroundImage && root.imageBlurEnabled
+            opacity: root.windowOpacity
+            borderRadius: lyricsIsland.height / 2
+            borderWidth: 1
+            borderColor: "#44FFFFFF"
+            showTopHighlight: true
+            showBackdropWithoutBlur: false
+            blurSource: customBackdropSource
+            blurEnabled: visible && customBackdropSource.status === Image.Ready
+            themeColor: Qt.alpha(capsuleBackdrop.color, 0.18)
+            saturation: typeof Oran7Theme.Oran7MusicLyricsIsland.saturation === "number"
+                ? Oran7Theme.Oran7MusicLyricsIsland.saturation : 0.3
+            brightness: typeof Oran7Theme.Oran7MusicLyricsIsland.brightness === "number"
+                ? Oran7Theme.Oran7MusicLyricsIsland.brightness : 0.1
+            contrast: typeof Oran7Theme.Oran7MusicLyricsIsland.contrast === "number"
+                ? Oran7Theme.Oran7MusicLyricsIsland.contrast : 0.3
+        }
+
+        // 未开启模糊时直接显示原自定义圆角图片
         Oran7RoundedImage {
             anchors.fill: parent
-            visible: root.useBackgroundImage
-            source: root.useBackgroundImage ? root.backgroundImage : ""
+            visible: root.useBackgroundImage && !root.imageBlurEnabled
+            opacity: root.windowOpacity
+            source: visible ? root.backgroundImage : ""
             radius: lyricsIsland.height / 2
             tiled: true
             autoPan: true
@@ -475,7 +524,7 @@ Window {
                 antialiasing: true
                 color: transportButton.down ? "#38ffffff" : transportButton.hovered ? "#26ffffff"
                     : transportButton.primary ? "#1affffff" : "#0dffffff"
-                border.width: 1
+                border.width: 0
                 border.color: transportButton.hovered || transportButton.primary ? "#66ffffff" : "#25ffffff"
                 Behavior on color { ColorAnimation { duration: 120 } }
             }

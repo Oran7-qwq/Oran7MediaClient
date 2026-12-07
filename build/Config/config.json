@@ -113,8 +113,8 @@
     "credentialStorage": {
         "groups": {
             "bilibili": "f7bb23fe-4624-4c1b-8d63-ffbf25709b41",
-            "live": "7778d8b0-8664-4cb5-bbe5-4b4f7ff56d98",
-            "netease": "bec4bac6-867a-4bf7-9e1a-db128677803b",
+            "live": "7262ed59-bcf9-4346-ac20-f698a08a1836",
+            "netease": "605d09d2-bc70-47d7-ba9a-f0d0a02c611a",
             "qqmusic": "8776d7e1-2d06-4338-91df-bd3481ca0a5c"
         },
         "version": 1
@@ -2094,18 +2094,18 @@
             }
         ]
     },
-    "last_media_album": "回眸",
-    "last_media_artist": "Larnihy / ЛOYIKA211",
-    "last_media_cover": "https://p2.music.126.net/jMMGINJ8GV2WshGVi4w-DA==/109951171901627857.jpg",
+    "last_media_album": "九张机",
+    "last_media_artist": "叶炫清",
+    "last_media_cover": "https://p2.music.126.net/PLhn-O1sRgDrLK07m7bf2g==/109951169710790311.jpg",
     "last_media_isvip": false,
     "last_media_mediaMid": "",
-    "last_media_name": "回眸",
+    "last_media_name": "九张机",
     "last_media_nativeId": "0",
     "last_media_provider": "",
     "last_media_providerId": "",
-    "last_media_songid": 2738118608,
-    "last_media_timesize": "121",
-    "last_used_file": "https://music.163.com/song/media/outer/url?id=2738118608.mp3",
+    "last_media_songid": 2157969686,
+    "last_media_timesize": "244",
+    "last_used_file": "https://music.163.com/song/media/outer/url?id=2157969686.mp3",
     "last_used_file_isvip": false,
     "live": {
         "audio_enabled": true,
@@ -2135,7 +2135,7 @@
     "player": {
         "roam_filter_liked": false
     },
-    "playerVolume": 84,
+    "playerVolume": 86,
     "recent_files": [
     ],
     "recent_files_max_count": 10,
@@ -2145,7 +2145,7 @@
         "bitrate_kbps": 20000,
         "file_prefix": "Oran7",
         "format": "mp4",
-        "fps": 120,
+        "fps": 60,
         "height": 0,
         "mode": 0,
         "output_directory": "",
@@ -2176,29 +2176,20 @@
     "video": {
         "history": [
             {
-                "anchorName": "老飞宇66",
-                "avatarUrl": "https://i1.hdslb.com/bfs/face/25d6b747d51cd07f6ae01a1145225f9be7fbdc5d.jpg",
+                "anchorName": "",
+                "avatarUrl": "",
                 "completed": false,
-                "coverUrl": "https://i0.hdslb.com/bfs/live/new_room_cover/2fe6645a10c63721d8932a516c33e4f37b1435af.jpg",
+                "coverUrl": "",
                 "durationMs": 0,
-                "infoUpdatedAt": "2026-12-04T14:08:20.416Z",
-                "lastOpenedAt": "2026-12-04T15:16:43.631Z",
-                "liveStatus": 1,
+                "infoUpdatedAt": "",
+                "lastOpenedAt": "2026-12-06T14:57:14.370Z",
+                "liveStatus": -1,
                 "mediaKind": "live",
                 "positionMs": 0,
-                "realRoomId": "23438368",
-                "roomTitle": "通透",
+                "realRoomId": "",
+                "roomTitle": "",
                 "target": "7878",
-                "title": "通透"
-            },
-            {
-                "completed": false,
-                "durationMs": 579883,
-                "lastOpenedAt": "2026-12-04T14:08:22.805Z",
-                "mediaKind": "local",
-                "positionMs": 81957,
-                "target": "C:/Users/funny/QtProject.doc/MediaTestSrc/4K极致_8K__120fps_带来全球最美的_HDR.mp4",
-                "title": "4K极致_8K__120fps_带来全球最美的_HDR.mp4"
+                "title": "7878"
             },
             {
                 "anchorName": "KL_qiqi_",
@@ -2206,24 +2197,15 @@
                 "completed": false,
                 "coverUrl": "https://i0.hdslb.com/bfs/live/new_room_cover/4944130cddb586aa544156fc23ed5a689be97710.jpg",
                 "durationMs": 0,
-                "infoUpdatedAt": "2026-12-04T14:08:20.275Z",
-                "lastOpenedAt": "2026-12-04T11:41:46.736Z",
+                "infoUpdatedAt": "2026-12-06T14:57:05.810Z",
+                "lastOpenedAt": "2026-12-06T14:41:25.622Z",
                 "liveStatus": 1,
                 "mediaKind": "live",
                 "positionMs": 0,
                 "realRoomId": "407149",
-                "roomTitle": "挑战星布谷地最高段位",
+                "roomTitle": "晚上八点七区日~",
                 "target": "407149",
-                "title": "挑战星布谷地最高段位"
-            },
-            {
-                "completed": false,
-                "durationMs": 34133,
-                "lastOpenedAt": "2026-12-04T09:21:36.792Z",
-                "mediaKind": "local",
-                "positionMs": 32786,
-                "target": "C:/Users/funny/Videos/Oran7-20261204-172007-hECRjm.mp4",
-                "title": "Oran7-20261204-172007-hECRjm.mp4"
+                "title": "晚上八点七区日~"
             },
             {
                 "anchorName": "斩灭海山的桃",
@@ -2231,15 +2213,33 @@
                 "completed": false,
                 "coverUrl": "https://i0.hdslb.com/bfs/live/new_room_cover/37b565545140df89b1d07958c58ff710ccd5c9b4.jpg",
                 "durationMs": 0,
-                "infoUpdatedAt": "2026-12-04T14:08:20.453Z",
-                "lastOpenedAt": "2026-12-03T13:17:00.642Z",
-                "liveStatus": 1,
+                "infoUpdatedAt": "2026-12-06T14:57:05.763Z",
+                "lastOpenedAt": "2026-12-06T14:23:06.112Z",
+                "liveStatus": 0,
                 "mediaKind": "live",
                 "positionMs": 0,
                 "realRoomId": "31492477",
                 "roomTitle": "我将以糕手胡桃形态出击",
                 "target": "31492477",
                 "title": "我将以糕手胡桃形态出击"
+            },
+            {
+                "completed": false,
+                "durationMs": 18688,
+                "lastOpenedAt": "2026-12-06T12:16:56.987Z",
+                "mediaKind": "local",
+                "positionMs": 13656,
+                "target": "C:/Users/funny/Videos/Oran7-20261206-201617-DpCRZf.mp4",
+                "title": "Oran7-20261206-201617-DpCRZf.mp4"
+            },
+            {
+                "completed": false,
+                "durationMs": 579883,
+                "lastOpenedAt": "2026-12-06T05:05:48.487Z",
+                "mediaKind": "local",
+                "positionMs": 133894,
+                "target": "C:/Users/funny/QtProject.doc/MediaTestSrc/4K极致_8K__120fps_带来全球最美的_HDR.mp4",
+                "title": "4K极致_8K__120fps_带来全球最美的_HDR.mp4"
             },
             {
                 "completed": true,
@@ -2288,12 +2288,12 @@
         "stretch_to_edges": true
     },
     "window": {
-        "height": 1186,
+        "height": 950,
         "maximized": false,
         "position": {
-            "x": 244,
-            "y": 142
+            "x": 524,
+            "y": 308
         },
-        "width": 2107
+        "width": 1688
     }
 }

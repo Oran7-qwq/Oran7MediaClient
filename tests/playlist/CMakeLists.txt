@@ -32,7 +32,7 @@ target_compile_definitions(playlist_image_rhi_checks PRIVATE APP_ROOT="${ROOT}")
 target_include_directories(playlist_image_rhi_checks PRIVATE "${SERVICE}")
 target_link_libraries(playlist_image_rhi_checks PRIVATE Qt6::Quick Qt6::GuiPrivate Qt6::Qml Qt6::Concurrent Qt6::Test d3d11 dxgi)
 qt_add_shaders(playlist_image_rhi_checks "playlist_image_shaders" PREFIX "/" BASE "${ROOT}"
- FILES "${ROOT}/shaders/playlistBlurSlice.frag" "${ROOT}/shaders/playlistImage.frag" "${ROOT}/shaders/coverWall.frag")
+ FILES "${ROOT}/shaders/playlistBlurSlice.frag" "${ROOT}/shaders/playlistImage.frag" "${ROOT}/shaders/coverWall.frag" "${ROOT}/shaders/blurCardSurface.frag" "${ROOT}/shaders/musicBarShadow.frag")
 
 add_executable(cover_cache_checks cover-cache.cpp
  "${SERVICE}/Oran7CoverNetworkFactory.cpp" "${SERVICE}/Oran7CoverNetworkFactory.h")

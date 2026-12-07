@@ -1,5 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Controls
+import QtQuick.Effects
 import Qt5Compat.GraphicalEffects
 import Client 1.0
 import LyricsModel 1.0
@@ -19,6 +20,7 @@ Item {
     // 全屏舞台独立排版，不改变其它宿主的默认外观。
     property bool stagePresentation: false
     property bool presentationActive: true
+    property bool depthBlurEnabled: false
     property string mediaKey: ""
     onMediaKeyChanged: {
         scrollAnimation.stop()
@@ -100,26 +102,61 @@ Item {
         onTriggered: lyricsViewRoot._onlineSearchStatus = 0
     }
 
-    // 歌词 ListView
-    ListView {
-        id: lyricsListView
-        objectName: "lyricsStageList"
-        visible: lyricsModel.hasLyrics
+    // 歌词列表上下边缘淡出遮罩（仅全屏舞台 RHI 模式下启用，挂载在列表外层容器上避免干扰 Flickable）
+    Item {
+        id: listEdgeFadeMask
+        anchors.fill: listStageContainer
+        visible: false
+        layer.enabled: lyricsViewRoot.stagePresentation && GraphicsInfo.api !== GraphicsInfo.Software
+        layer.smooth: true
+
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#00ffffff" }
+                GradientStop { position: 0.14; color: "#ffffffff" }
+                GradientStop { position: 0.86; color: "#ffffffff" }
+                GradientStop { position: 1.0; color: "#00ffffff" }
+            }
+        }
+    }
+
+    Item {
+        id: listStageContainer
         anchors.fill: parent
-        anchors.leftMargin: lyricsViewRoot.stagePresentation ? 0 : 60
-        anchors.rightMargin: lyricsViewRoot.stagePresentation ? 0 : 60
-        clip: true
-        interactive: true
-        flickDeceleration: 3000
-        boundsBehavior: Flickable.StopAtBounds
-        cacheBuffer: height
+        visible: lyricsModel.hasLyrics
+        layer.enabled: lyricsViewRoot.stagePresentation && GraphicsInfo.api !== GraphicsInfo.Software
+        layer.smooth: true
+        layer.effect: MultiEffect {
+            maskEnabled: true
+            maskSource: listEdgeFadeMask
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 1.0
+        }
+
+        // 歌词 ListView
+        ListView {
+            id: lyricsListView
+            objectName: "lyricsStageList"
+            anchors.fill: parent
+            anchors.leftMargin: lyricsViewRoot.stagePresentation ? 0 : 60
+            anchors.rightMargin: lyricsViewRoot.stagePresentation ? 0 : 60
+            clip: true
+            interactive: true
+            flickDeceleration: 3000
+            boundsBehavior: Flickable.StopAtBounds
+            cacheBuffer: height
 
         model: lyricsModel
 
-        // 固定行高
-        property real lineSpacing: lyricsViewRoot.stagePresentation ? 22 : 14
+        // 行距与基线高度
+        property real lineSpacing: lyricsViewRoot.stagePresentation ? 14 : 14
         property real baseLineHeight: lyricsViewRoot.stagePresentation
-            ? Math.max(48, lyricsViewRoot.layoutFontPixelSize * 1.35) : 40
+            ? Math.max(38, lyricsViewRoot.layoutFontPixelSize * 1.18) : 40
+        // 活跃字号与排版基准字号的缩放比，用于把容器宽高换算回真实屏幕占用尺寸。
+        readonly property real activeRenderScale: lyricsViewRoot.stagePresentation
+            ? Math.max(0.25, lyricsViewRoot.hightLight_LyricsFontSize / Math.max(1, lyricsViewRoot.layoutFontPixelSize))
+            : 1.0
 
         // 用 Flickable 的 margin 代替 header/footer 做上下留白
         // 让第一行和最后一行都能滚到 ListView 正中间
@@ -219,7 +256,7 @@ Item {
 
             property int normalHeight: lyricsListView.baseLineHeight + lyricsListView.lineSpacing
             height: lyricsViewRoot.stagePresentation
-                ? lyricTextContainer.height + lyricsListView.lineSpacing
+                ? Math.ceil(lyricTextContainer.height * lyricsListView.activeRenderScale) + lyricsListView.lineSpacing
                 : (isActive ? normalHeight*1.5 : normalHeight)
 
             Behavior on height {
@@ -250,10 +287,17 @@ Item {
             readonly property real _delegateCenterY: y + height / 2
             readonly property real _distFromCenter: Math.abs(_delegateCenterY - _viewCenterY)
             readonly property real _halfViewHeight: lyricsListView.height / 2
-            // 归一化距离 0(中心)→1(边缘)，夹到 [0,1]
+            // 归一化距离 0(中心)→1(边缘)，夹到 [0,1]；不对其挂 Behavior，避免滚动时每帧重启补间动画。
             readonly property real _normDist: Math.min(_distFromCenter / Math.max(_halfViewHeight, 1), 1.0)
+            property real activeProgress: isActive ? 1.0 : 0.0
+            Behavior on activeProgress {
+                NumberAnimation { duration: lyricsViewRoot.lineTransitionDuration; easing.type: Easing.InOutCubic }
+            }
+            // 非当前行提亮至 0.48 并随距离平滑渐变到 0.25，当前行平滑过渡至 1.0
+            readonly property real _restingOpacity: Math.max(0.25, 0.48 - 0.23 * Math.pow(_normDist, 1.15))
             opacity: lyricsViewRoot.stagePresentation
-                ? (1 - 0.92 * Math.pow(_normDist, 1.4)) : 1.0 - 0.6 * _normDist
+                ? (_restingOpacity + (1.0 - _restingOpacity) * activeProgress)
+                : 1.0 - 0.6 * _normDist
 
             // 平滑缩放字号（仿灵动胶囊）：焦点值 0(边缘)→1(中心)，距中心越近字越大、越远越小，连续过渡
             readonly property real _focus: 1.0 - _normDist
@@ -266,76 +310,112 @@ Item {
                 font: lyricBoldTextLabel.font
                 text: model.text
             }
+            // 当前行左侧白色圆角竖条指示器：直接与当前行文本垂直居中对齐，绝不漂浮在两行之间。
+            Rectangle {
+                id: activeIndicator
+                objectName: "lyricsActiveIndicator"
+                visible: lyricsViewRoot.stagePresentation
+                x: 0
+                anchors.verticalCenter: lyricScaleBox.verticalCenter
+                width: 4
+                height: Math.max(24, Math.round(lyricsViewRoot.hightLight_LyricsFontSize * 0.85))
+                radius: 2
+                color: lyricsViewRoot.hightLight_LyricsColor
+                opacity: lyricDelegate.activeProgress
+            }
+            readonly property bool useEffectPipeline: GraphicsInfo.api !== GraphicsInfo.Software
+            property real blurToggleProgress: (lyricsViewRoot.stagePresentation
+                && lyricsViewRoot.depthBlurEnabled
+                && !lyricDelegate.isActive) ? 1.0 : 0.0
+            Behavior on blurToggleProgress {
+                NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
+            }
+            readonly property real depthBlurAmount: blurToggleProgress * Math.min(0.38, 0.14 + _normDist * 0.24)
+
+            // 缩放仅施加在外层容器一次，内部源文本与 MultiEffect 均保持 scale=1，彻底避免双重缩放与锚点偏移。
             Item {
-                id: lyricTextContainer
-                objectName: "stageLyricTextContainer"
-                // 阴影只包住文字；单行歌词不会因窗口每变一像素就重建全行宽纹理。
-                width: lyricsViewRoot.stagePresentation
-                    ? Math.min(parent.width, Math.ceil(lyricInkMetrics.advanceWidth) + 4) : parent.width
-                height: lyricsViewRoot.stagePresentation
-                    // 两种字重可能在同一宽度下换成不同的行数，阴影必须包住较高的一层。
-                    ? Math.ceil(Math.max(lyricsListView.baseLineHeight, lyricTextLabel.implicitHeight,
-                                         lyricBoldTextLabel.implicitHeight)) : lyricsListView.baseLineHeight
+                id: lyricScaleBox
+                x: lyricsViewRoot.stagePresentation ? 18 : 0
+                width: lyricTextContainer.width
+                height: lyricTextContainer.height
                 anchors.verticalCenter: parent.verticalCenter
-                // 固定最高字号的纹理，只动画缩放与混合，切行不重新排版文字。
-                readonly property int renderFontPixelSize: lyricsViewRoot.layoutFontPixelSize
-                property real boldProgress: lyricDelegate.isActive ? 1 : 0
-                property color textColor: lyricDelegate.isActive
-                    ? lyricsViewRoot.hightLight_LyricsColor : lyricsViewRoot.deepLight_LyricsColor
-                scale: lyricDelegate.displayedFontPixelSize / Math.max(1, renderFontPixelSize)
+                scale: lyricDelegate.displayedFontPixelSize / Math.max(1, lyricsViewRoot.layoutFontPixelSize)
                 transformOrigin: lyricsViewRoot.stagePresentation ? Item.Left : Item.Center
-                Behavior on boldProgress {
-                    NumberAnimation { duration: lyricsViewRoot.lineTransitionDuration; easing.type: Easing.InOutCubic }
+
+                Item {
+                    id: lyricTextContainer
+                    objectName: "stageLyricTextContainer"
+                    // 按活跃缩放比反算未缩放排版宽度，让歌词铺满整条可视列宽后再换行，不再被提前折行。
+                    readonly property real maxLayoutWidth: Math.max(1, (lyricDelegate.width - lyricScaleBox.x) / lyricsListView.activeRenderScale)
+                    width: lyricsViewRoot.stagePresentation
+                        ? Math.min(maxLayoutWidth, Math.ceil(lyricInkMetrics.advanceWidth) + 4)
+                        : lyricDelegate.width
+                    height: lyricsViewRoot.stagePresentation
+                        // 两种字重可能在同一宽度下换成不同的行数，容器必须包住较高的一层。
+                        ? Math.ceil(Math.max(lyricsListView.baseLineHeight, lyricTextLabel.implicitHeight,
+                                             lyricBoldTextLabel.implicitHeight)) : lyricsListView.baseLineHeight
+                    // 使用 MultiEffect 渲染时必须隐藏源节点，仅显示 MultiEffect 输出，避免原文字与模糊层叠加重影。
+                    visible: !lyricDelegate.useEffectPipeline
+                    // 固定最高字号的纹理，只动画缩放与混合，切行不重新排版文字。
+                    readonly property int renderFontPixelSize: lyricsViewRoot.layoutFontPixelSize
+                    property real boldProgress: lyricDelegate.activeProgress
+                    property color textColor: (lyricDelegate.isActive || lyricsViewRoot.stagePresentation)
+                        ? lyricsViewRoot.hightLight_LyricsColor
+                        : lyricsViewRoot.deepLight_LyricsColor
+                    Behavior on textColor {
+                        ColorAnimation { duration: lyricsViewRoot.lineTransitionDuration; easing.type: Easing.InOutCubic }
+                    }
+                    Label {
+                        id: lyricTextLabel
+                        objectName: "stageLyricText"
+                        width: parent.width
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: model.text
+                        horizontalAlignment: lyricsViewRoot.stagePresentation ? Text.AlignLeft : Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        color: lyricTextContainer.textColor
+                        font.pixelSize: lyricTextContainer.renderFontPixelSize
+                        font.bold: false
+                        font.family: (typeof Oran7UiPreferences !== "undefined" ? Oran7UiPreferences.font : Qt.application.font).family
+                        wrapMode: lyricsViewRoot.stagePresentation ? Text.Wrap : Text.NoWrap
+                        elide: lyricsViewRoot.stagePresentation ? Text.ElideNone : Text.ElideRight
+                        opacity: 1 - lyricTextContainer.boldProgress
+                    }
+                    Label {
+                        id: lyricBoldTextLabel
+                        objectName: "stageLyricBoldText"
+                        width: parent.width
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: lyricTextLabel.text
+                        horizontalAlignment: lyricTextLabel.horizontalAlignment
+                        verticalAlignment: Text.AlignVCenter
+                        color: lyricTextContainer.textColor
+                        font.pixelSize: lyricTextContainer.renderFontPixelSize
+                        font.bold: true
+                        font.family: lyricTextLabel.font.family
+                        wrapMode: lyricTextLabel.wrapMode
+                        elide: lyricTextLabel.elide
+                        opacity: lyricTextContainer.boldProgress
+                    }
                 }
-                Behavior on textColor {
-                    ColorAnimation { duration: lyricsViewRoot.lineTransitionDuration; easing.type: Easing.InOutCubic }
-                }
-                // 混合后的文字共用一层黑色阴影。
-                layer.enabled: true
-                layer.smooth: true
-                layer.effect: DropShadow {
-                    horizontalOffset: 0
-                    verticalOffset: 2
-                    radius: 6
-                    samples: 13
-                    color: "#cc000000"
-                    transparentBorder: true
-                }
-                Label {
-                    id: lyricTextLabel
-                    objectName: "stageLyricText"
-                    anchors.fill: parent
-                    text: model.text
-                    horizontalAlignment: lyricsViewRoot.stagePresentation ? Text.AlignLeft : Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    color: lyricTextContainer.textColor
-                    font.pixelSize: lyricTextContainer.renderFontPixelSize
-                    font.bold: false
-                    font.family: (typeof Oran7UiPreferences !== "undefined" ? Oran7UiPreferences.font : Qt.application.font).family
-                    wrapMode: lyricsViewRoot.stagePresentation ? Text.Wrap : Text.NoWrap
-                    elide: lyricsViewRoot.stagePresentation ? Text.ElideNone : Text.ElideRight
-                    opacity: 1 - lyricTextContainer.boldProgress
-                    layer.enabled: !lyricsViewRoot.stagePresentation
-                    layer.smooth: true
-                }
-                Label {
-                    id: lyricBoldTextLabel
-                    objectName: "stageLyricBoldText"
-                    anchors.fill: parent
-                    text: lyricTextLabel.text
-                    horizontalAlignment: lyricTextLabel.horizontalAlignment
-                    verticalAlignment: Text.AlignVCenter
-                    color: lyricTextContainer.textColor
-                    font.pixelSize: lyricTextContainer.renderFontPixelSize
-                    font.bold: true
-                    font.family: lyricTextLabel.font.family
-                    wrapMode: lyricTextLabel.wrapMode
-                    elide: lyricTextLabel.elide
-                    opacity: lyricTextContainer.boldProgress
-                    layer.enabled: !lyricsViewRoot.stagePresentation
-                    layer.smooth: true
+                MultiEffect {
+                    id: lyricTextEffect
+                    anchors.fill: lyricTextContainer
+                    source: lyricTextContainer
+                    visible: lyricDelegate.useEffectPipeline
+                    autoPaddingEnabled: true
+                    // blurEnabled 仅随用户开关变化，滚动切行时只平滑插值 blur 数值，避免行内频繁重建 FBO 与着色器。
+                    blurEnabled: lyricsViewRoot.stagePresentation && lyricsViewRoot.depthBlurEnabled
+                    blurMax: 16
+                    blur: lyricDelegate.depthBlurAmount
+                    shadowEnabled: !blurEnabled
+                    shadowHorizontalOffset: 0
+                    shadowVerticalOffset: 2
+                    shadowBlur: lyricDelegate.isActive ? 0.45 : 0.3
+                    shadowColor: lyricDelegate.isActive ? "#b8000000" : "#88000000"
                 }
             }
+        }
         }
     }
 

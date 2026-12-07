@@ -327,7 +327,38 @@ Window {
         check(QTest::qWaitFor([&] { return drawer->property("revealProgress").toDouble() == 1; }),
               "the opener button opens the list without immediate outside dismissal");
         auto* surface = find(drawer, "recommendationDrawerSurface");
+        auto* navigation = find(drawer, "recommendationDrawerNavigation");
+        auto* drawerPages = find(drawer, "recommendationDrawerPages");
+        auto* playbackQueue = find(drawer, "recommendationDrawerPlaybackQueue");
+        auto* history = find(drawer, "recommendationDrawerHistory");
+        auto* recommendationTab = find(drawer, "recommendationDrawerTab1");
+        auto* historyTab = find(drawer, "recommendationDrawerTab2");
         auto* drawerPlaylist = find(drawer, "recommendationDrawerPlaylist");
+        check(navigation && drawerPages && playbackQueue && history && recommendationTab && historyTab && drawerPlaylist
+                  && navigation->property("currentIndex").toInt() == 0 && playbackQueue->isVisible(),
+              "the queue drawer opens on its playback tab");
+        if (!checkScrolling) {
+            check(queue.activate(library.search(), 0)
+                      && playbackQueue->property("listModel").value<QObject*>() == library.search(),
+                  "the playback page shows the active queue model");
+            check(QTest::qWaitFor([&] { return find(playbackQueue, "playlistRow"); }, 3000),
+                  "the playback page renders rows from the active queue");
+            check(queue.activate(library.liked(), 0)
+                      && playbackQueue->property("listModel").value<QObject*>() == library.liked(),
+                  "the playback page follows a change of active queue");
+            clickItem(historyTab);
+            check(navigation->property("currentIndex").toInt() == 2 && history->isVisible()
+                      && find(history, "drawerQueueEmptyState")->isVisible() && !drawerPlaylist->isVisible(),
+                  "the history page shows its empty state");
+            library.replaceRecommendations({songs[0], songs[1]});
+            emit queue.recommendationActivated();
+            check(navigation->property("currentIndex").toInt() == 1 && drawerPlaylist->isVisible(),
+                  "the recommendation command selects its tab even when the drawer is already open");
+        } else {
+            clickItem(recommendationTab);
+            check(navigation->property("currentIndex").toInt() == 1 && drawerPlaylist->isVisible(),
+                  "the recommendation tab switches to its own list");
+        }
         QQuickItem* drawerRow = nullptr;
         check(QTest::qWaitFor([&] {
             drawerRow = find(drawerPlaylist, "playlistRow");
@@ -360,12 +391,17 @@ Window {
                 QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
             QCoreApplication::sendEvent(fixtureWindow, &wheel);
             QTest::qWait(150);
-            check(!drawer->property("followingPlayback").toBool()
+            check(!drawerPlaylist->property("followingPlayback").toBool()
                       && viewport->property("contentY").toDouble() < beforeHistoryScroll,
                   "a real wheel scroll browses history and suspends automatic playback following");
             viewport->setProperty("contentY", 180.0);
             QTest::qWait(80);
             const double historyY = viewport->property("contentY").toDouble();
+            clickItem(historyTab);
+            clickItem(recommendationTab);
+            check(drawerPlaylist->isVisible() && !drawerPlaylist->property("followingPlayback").toBool()
+                      && std::abs(viewport->property("contentY").toDouble() - historyY) < 1,
+                  "switching tabs preserves the recommendation scroll position and manual browsing state");
             state.selectTrack(*Oran7Track::fromVariantMap(recommendationSongs[25].toMap()));
             QTest::qWait(80);
             check(std::abs(viewport->property("contentY").toDouble() - historyY) < 1,
@@ -382,13 +418,13 @@ Window {
             check(drawer->property("transitioning").toBool() && drawer->isVisible(),
                   "closing keeps the drawer visible while slide and fade are running");
             check(QTest::qWaitFor([&] { return !drawer->isVisible(); }, 1000)
-                      && drawerPlaylist->opacity() == 0,
+                      && drawerPages->opacity() == 0,
                   "closing completes the list fade before hiding the drawer");
             clickItem(toggle);
             check(QTest::qWaitFor([&] { return !drawer->property("transitioning").toBool(); }, 1000)
-                      && drawerPlaylist->opacity() == 1
+                      && drawerPages->opacity() == 1
                       && viewport->property("contentY").toDouble() > 1000
-                      && drawer->property("followingPlayback").toBool(),
+                      && drawerPlaylist->property("followingPlayback").toBool(),
                   "reopening fades in the list and returns to the current song");
             state.selectTrack(*Oran7Track::fromVariantMap(recommendationSongs[5].toMap()));
             check(QTest::qWaitFor([&] { return viewport->property("contentY").toDouble() < 600; }),
@@ -397,7 +433,7 @@ Window {
             QTest::qWait(60);
             drawer->setProperty("opened", true);
             check(QTest::qWaitFor([&] { return !drawer->property("transitioning").toBool(); }, 1000)
-                      && drawer->isVisible() && drawerPlaylist->opacity() == 1,
+                      && drawer->isVisible() && drawerPages->opacity() == 1,
                   "a quick reversal finishes open without a stale closing callback");
             check(warnings.isEmpty(), "recommendation scrolling and transitions introduce no QML warnings");
             std::printf("PASS: %d recommendation scrolling checks\n", count);
@@ -2281,7 +2317,9 @@ Window {
     check(drawer->property("opened").toBool() && QTest::qWaitFor(drawerInMotion, 250) &&
               QTest::qWaitFor([&] { return drawerPanel->x() == 0; }, 600),
           "the bottom right button slides the queue in from the right");
-    check(drawerPlaylist->property("curSelectingIndex").toInt() == 1,
+    QTest::mouseClick(pagesWindow, Qt::LeftButton, Qt::NoModifier,
+                      centerOf(find(drawer, "recommendationDrawerTab1")));
+    check(QTest::qWaitFor([&] { return drawerPlaylist->property("curSelectingIndex").toInt() == 1; }),
           "the drawer highlights playback through the shared playlist view");
     clickQueueButton();
     check(!drawer->property("opened").toBool() && QTest::qWaitFor(drawerInMotion, 250) &&

@@ -252,6 +252,7 @@ qt_add_qml_module(Oran7UI_Impl
     QML_FILES
         # 这里可以添加需要导出的 QML 文件
     SOURCES ${ORAN7_QML_SOURCES}
+    SOURCES src/cpp/QtQuicCppExtend/Oran7Api.cpp src/cpp/QtQuicCppExtend/Oran7Api.h src/cpp/QtQuicCppExtend/Oran7ColorGenerator.cpp src/cpp/QtQuicCppExtend/Oran7ColorGenerator.h src/cpp/QtQuicCppExtend/Oran7FileHelper.cpp src/cpp/QtQuicCppExtend/Oran7FileHelper.h src/cpp/QtQuicCppExtend/Oran7PointerParallax.cpp src/cpp/QtQuicCppExtend/Oran7PointerParallax.h src/cpp/QtQuicCppExtend/Oran7RadiusGenerator.cpp src/cpp/QtQuicCppExtend/Oran7RadiusGenerator.h src/cpp/QtQuicCppExtend/Oran7SizeGenerator.cpp src/cpp/QtQuicCppExtend/Oran7SizeGenerator.h src/cpp/QtQuicCppExtend/Oran7Theme.cpp src/cpp/QtQuicCppExtend/Oran7Theme.h src/cpp/QtQuicCppExtend/Oran7Theme_p.h src/cpp/QtQuicCppExtend/Oran7ThemeEvaluator_p.h src/cpp/QtQuicCppExtend/Oran7ThemeFunctions.cpp src/cpp/QtQuicCppExtend/Oran7ThemeFunctions.h src/cpp/QtQuicCppExtend/Oran7ThemeSchema.cpp src/cpp/QtQuicCppExtend/Oran7ThemeSchema_p.h src/cpp/QtQuicCppExtend/Oran7ThemeSource.cpp src/cpp/QtQuicCppExtend/Oran7ThemeSource_p.h src/cpp/QtQuicCppExtend/Oran7WindowAgent.cpp src/cpp/QtQuicCppExtend/Oran7WindowAgent.h
 )
 
 target_compile_definitions(Oran7UI_Impl PRIVATE ORAN7_UI_IMPL_LIBRARY)
@@ -340,6 +341,13 @@ qt_add_shaders(Oran7MediaClient "shaders"
         shaders/playlistImage.frag
         shaders/coverWall.frag
         shaders/musicBarShadow.frag
+        shaders/blurCardSurface.frag
+        shaders/vinylDisc.frag
+        shaders/bottomSnow.frag
+        shaders/bottomRain.frag
+        shaders/bottomSakura.frag
+        shaders/bottomMaple.frag
+        shaders/lyricsEndfieldTransition.frag
         shaders/octgrams.frag
         shaders/fractal.frag
         shaders/clouds.frag

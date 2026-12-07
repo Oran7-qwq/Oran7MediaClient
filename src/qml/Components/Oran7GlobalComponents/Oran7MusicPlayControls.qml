@@ -34,6 +34,7 @@ Rectangle{
         expandedWidth - 500 - (showPinButton ? 38 : 0),
         (expandedWidth - transportGroup.width) / 2 - musicNameTextLabel.x - 14))
     readonly property bool interacting: recommendationMode.popupOpen || volumeControl.interacting || musicProgressSlier.isPressed
+    readonly property bool vinylSpinning: musicIconRectangle.musicPlaying
     signal recommendationQueueClicked()
 
     property real  visibleOpacity: 0.0
@@ -634,8 +635,8 @@ Rectangle{
             visible: root.showRecommendationQueue
             width: 32
             height: 32
-            text: root.recommendationQueueOpen ? qsTranslate("Oran7Ui", "收起推荐列表")
-                                               : qsTranslate("Oran7Ui", "打开推荐列表")
+            text: root.recommendationQueueOpen ? qsTranslate("Oran7Ui", "收起播放队列")
+                                               : qsTranslate("Oran7Ui", "打开播放队列")
             onClicked: root.recommendationQueueClicked()
 
             contentItem: Item {

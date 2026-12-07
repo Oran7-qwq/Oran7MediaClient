@@ -43,6 +43,9 @@ Item {
 
     // 给 blur 预留额外采样区域
     property real blurPadding: Math.ceil(root.blurMax * root.blurAmount) + 4
+    // RHI 下由解析 SDF 一次合成模糊、底色与描边，消除 MultiEffect 二值遮罩与无 MSAA 边框锯齿。
+    readonly property bool useSdfSurface: GraphicsInfo.api !== GraphicsInfo.Software
+    readonly property bool sdfSurfaceActive: useSdfSurface && effectLoader.active && effectLoader.status === Loader.Ready
 
     default property alias content: contentItem.data
 
@@ -129,31 +132,35 @@ Item {
                 visible: false
             }
 
-            // 遮罩也要和扩大后的 effectSource 对齐
-            Item {
-                id: maskItem
-
+            // 软件后端回退时才创建位图遮罩，并开启平滑过渡避免硬切锯齿。
+            Loader {
+                id: maskLoader
                 x: -root.blurPadding
                 y: -root.blurPadding
                 width: root.width + root.blurPadding * 2
                 height: root.height + root.blurPadding * 2
-
-                layer.enabled: true
-                layer.smooth: true
+                active: !root.useSdfSurface
                 visible: false
+                sourceComponent: Item {
+                    anchors.fill: parent
+                    layer.enabled: true
+                    layer.smooth: true
+                    visible: false
 
-                Rectangle {
-                    x: root.blurPadding
-                    y: root.blurPadding
-                    width: root.width
-                    height: root.height
-                    radius: root.borderRadius
-                    color: root.backGroundColor
-                    antialiasing: true
+                    Rectangle {
+                        x: root.blurPadding
+                        y: root.blurPadding
+                        width: root.width
+                        height: root.height
+                        radius: root.borderRadius
+                        color: root.backGroundColor
+                        antialiasing: true
+                    }
                 }
             }
 
             MultiEffect {
+                id: blurEffect
                 x: -root.blurPadding
                 y: -root.blurPadding
                 width: root.width + root.blurPadding * 2
@@ -167,18 +174,48 @@ Item {
                 blurMax: root.blurMax
                 blur: root.blurAmount
 
-                maskEnabled: true
-                maskSource: maskItem
+                maskEnabled: !root.useSdfSurface
+                maskSource: root.useSdfSurface ? null : maskLoader.item
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1.0
 
                 saturation: root.saturation
                 brightness: root.brightness
                 contrast: root.contrast
                 colorization: 0.0
+
+                visible: !root.useSdfSurface
+                layer.enabled: root.useSdfSurface
+                layer.smooth: true
+                layer.sourceRect: Qt.rect(
+                    root.blurPadding,
+                    root.blurPadding,
+                    Math.max(1, root.width),
+                    Math.max(1, root.height)
+                )
+            }
+
+            Loader {
+                anchors.fill: parent
+                active: root.useSdfSurface
+                sourceComponent: ShaderEffect {
+                    objectName: "blurCardSurface"
+                    anchors.fill: parent
+                    visible: root.width > 0 && root.height > 0
+                    property Item blurTexture: blurEffect
+                    property size cardSize: Qt.size(Math.max(1, width), Math.max(1, height))
+                    property real cornerRadius: root.borderRadius
+                    property real borderWidth: root.borderWidth
+                    property color tintColor: root.themeColor
+                    property color borderColor: root.borderColor
+                    property real showTopHighlight: root.showTopHighlight ? 1.0 : 0.0
+                    fragmentShader: "qrc:/shaders/blurCardSurface.frag.qsb"
+                }
             }
         }
     }
 
-    // 玻璃底色
+    // 玻璃底色（RHI 模糊生效时已合并进 blurCardSurface.frag，避免与无 MSAA Rectangle 双重叠边）
     Rectangle {
         anchors.fill: parent
         radius: root.borderRadius
@@ -187,7 +224,7 @@ Item {
         z: 1
         border.color: root.borderColor
         border.width: root.borderWidth
-        visible: root.blurEnabled || root.showBackdropWithoutBlur
+        visible: !root.sdfSurfaceActive && (root.blurEnabled || root.showBackdropWithoutBlur)
     }
 
     // 顶部高光线，增强玻璃质感
@@ -201,7 +238,7 @@ Item {
         antialiasing: true
         opacity: 0.5
         z: 2
-        visible: root.blurEnabled && root.showTopHighlight
+        visible: !root.sdfSurfaceActive && root.blurEnabled && root.showTopHighlight
     }
 
     Item {

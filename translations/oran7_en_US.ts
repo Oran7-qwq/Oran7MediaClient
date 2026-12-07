@@ -130,19 +130,35 @@
         <translation>Recommendations</translation>
     </message>
     <message>
+        <source>播放队列</source>
+        <translation>Play queue</translation>
+    </message>
+    <message>
+        <source>历史记录</source>
+        <translation>History</translation>
+    </message>
+    <message>
+        <source>暂无播放队列</source>
+        <translation>The play queue is empty</translation>
+    </message>
+    <message>
+        <source>暂无播放历史</source>
+        <translation>No playback history yet</translation>
+    </message>
+    <message>
         <location line="+15"/>
         <source>从底部网易云推荐菜单开始播放</source>
         <translation>Start from the NetEase recommendations menu below</translation>
     </message>
     <message>
         <location filename="../src/qml/Components/Oran7GlobalComponents/Oran7MusicPlayControls.qml" line="+638"/>
-        <source>打开推荐列表</source>
-        <translation>Open recommendation list</translation>
+        <source>打开播放队列</source>
+        <translation>Open play queue</translation>
     </message>
     <message>
         <location line="-1"/>
-        <source>收起推荐列表</source>
-        <translation>Close recommendation list</translation>
+        <source>收起播放队列</source>
+        <translation>Close play queue</translation>
     </message>
     <message>
         <location filename="Oran7UiMessages.h" line="+46"/>

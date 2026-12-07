@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Client 1.0
+import Oran7UI.Impl
 import "../../Basic"
 
 Item {
@@ -9,16 +10,13 @@ Item {
     objectName: "recommendationDrawer"
 
     property bool available: false
-    property Item overlayHost: null
-    property real overlayZ: z
     property real bottomOverlayInset: 0
     property bool opened: false
     readonly property real revealProgress: width > 0 ? 1 - panel.x / width : 0
-    readonly property bool transitioning: slideAnimation.running || playlistFade.running
-    property bool followingPlayback: true
-    property bool focusPending: false
+    readonly property bool transitioning: slideAnimation.running || pagesFade.running
     readonly property var queue: Client.musicQueue
     readonly property color ink: "#f2f0f5"
+    readonly property color accent: Oran7Theme.Oran7MainGUI.themeColor
     property Item blurSource: BasicConfig.backgroundVideoSource
     readonly property font uiFont: typeof Oran7UiPreferences !== "undefined"
         ? Oran7UiPreferences.font : Qt.application.font
@@ -64,68 +62,88 @@ Item {
     }
 
     onAvailableChanged: if (!available) opened = false
-    onOpenedChanged: {
-        followingPlayback = true
-        focusPending = opened
-        if (opened) Qt.callLater(focusCurrentTrack)
-    }
-
-    function focusCurrentTrack() {
-        if (!opened || !focusPending || !followingPlayback)
-            return
-        playlist.syncIndicesToCurrentMedia()
-        if (playlist.scrollToCurrentIndex()) focusPending = false
-    }
-    function requestPlaybackFocus() {
-        if (opened && followingPlayback) {
-            focusPending = true
-            Qt.callLater(focusCurrentTrack)
-        }
-    }
 
     Connections {
         target: BasicConfig
         function onOpenMusicRecommendations() {
-            if (root.available)
+            if (root.available) {
+                navigation.setCurrentIndex(1)
                 root.opened = true
-        }
-    }
-    Connections {
-        target: Client.playback
-        function onCurrentTrackChanged() {
-            root.requestPlaybackFocus()
+            }
         }
     }
 
-    Connections {
-        target: playlist.listModel
-        function onModelReset() { root.requestPlaybackFocus() }
-    }
+    // 各页保留独立的滚动位置，定位和歌曲操作沿用现有列表接口。
+    component Oran7DrawerQueueList: Oran7RecommendationListView {
+        id: queueList
+        property string emptyText: ""
+        property bool followingPlayback: true
+        property bool focusPending: false
 
-    // 保留原布局占位，把可见内容提升到歌词窗口所在的共同宿主，z 才能跨页面生效。
-    Item {
-        id: overlayViewport
-        parent: root.overlayHost ?? root
-        readonly property point overlayPosition: {
-            if (!root.overlayHost) return Qt.point(0, 0)
-            // mapToItem 不自动订阅祖先位移，侧栏展开、窗口布局变化时同步坐标。
-            for (let item = root; item; item = item.parent) { item.x; item.y }
-            for (let item = root.overlayHost; item; item = item.parent) { item.x; item.y }
-            return root.mapToItem(root.overlayHost, 0, 0)
+        bottomOverlayInset: root.bottomOverlayInset
+        onVisibleChanged: requestPlaybackFocus()
+        onListModelChanged: {
+            followingPlayback = true
+            requestPlaybackFocus()
         }
-        x: overlayPosition.x
-        y: overlayPosition.y
-        width: root.width
-        height: root.height
-        z: root.overlayZ
-        visible: root.visible
-        clip: true
+        onViewportInteracted: {
+            followingPlayback = false
+            focusPending = false
+        }
+        onViewportRestored: Qt.callLater(focusCurrentTrack)
+
+        function requestPlaybackFocus() {
+            if (root.opened && visible && listModel && followingPlayback) {
+                focusPending = true
+                Qt.callLater(focusCurrentTrack)
+            }
+        }
+        function focusCurrentTrack() {
+            if (!root.opened || !visible || !focusPending || !followingPlayback)
+                return
+            syncIndicesToCurrentMedia()
+            if (scrollToCurrentIndex()) focusPending = false
+        }
+
+        Connections {
+            target: root
+            function onOpenedChanged() {
+                queueList.followingPlayback = true
+                queueList.focusPending = false
+                queueList.requestPlaybackFocus()
+            }
+        }
+        Connections {
+            target: Client.playback
+            function onCurrentTrackChanged() { queueList.requestPlaybackFocus() }
+        }
+        Connections {
+            target: queueList.listModel
+            function onModelReset() { queueList.requestPlaybackFocus() }
+        }
+
+        onItemClicked: function(index) { root.queue.activate(listModel, index) }
+        onItemDoubleClicked: function(index) { root.queue.activate(listModel, index) }
+        onItemLoved: function(index) { Client.cloudMusic.toggleLike(listModel.get(index)) }
+        onItemIntegrated: function(index) { Client.toggleTrackIntegration(listModel.get(index)) }
+
+        Label {
+            objectName: "drawerQueueEmptyState"
+            anchors.centerIn: parent
+            width: Math.max(0, parent.width - 24)
+            visible: text.length > 0 && (!queueList.listModel || queueList.listModel.count === 0)
+            text: queueList.emptyText
+            color: Qt.alpha(root.ink, 0.72)
+            font.family: root.uiFont.family
+            font.pixelSize: 13
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+        }
     }
 
     Rectangle {
         id: panel
         objectName: "recommendationDrawerPanel"
-        parent: overlayViewport
         x: root.opened ? 0 : root.width
         width: root.width
         height: root.height
@@ -163,23 +181,66 @@ Item {
             anchors.margins: 14
             spacing: 6
 
-            Label {
+            TabBar {
+                id: navigation
+                objectName: "recommendationDrawerNavigation"
                 Layout.fillWidth: true
-                text: qsTranslate("Oran7Ui", "推荐列表")
-                color: root.ink
-                font.family: root.uiFont.family
-                font.pixelSize: 19
-                font.bold: true
-                elide: Text.ElideRight
+                implicitWidth: 0
+                implicitHeight: 40
+                padding: 4
+                spacing: 0
+                background: Rectangle {
+                    radius: height / 2
+                    color: "#66202735"
+                    border.color: "#20ffffff"
+                    Rectangle {
+                        width: navigation.availableWidth / 3
+                        height: navigation.availableHeight
+                        x: navigation.leftPadding + Math.max(0, navigation.currentIndex) * width
+                        y: navigation.topPadding
+                        radius: height / 2
+                        color: Qt.alpha(root.accent, 0.22)
+                        border.color: Qt.alpha(root.accent, 0.45)
+                        Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                    }
+                }
+                Repeater {
+                    model: [qsTranslate("Oran7Ui", "播放队列"), qsTranslate("Oran7Ui", "推荐列表"),
+                            qsTranslate("Oran7Ui", "历史记录")]
+                    TabButton {
+                        id: tab
+                        required property int index
+                        required property string modelData
+                        objectName: "recommendationDrawerTab" + index
+                        width: navigation.availableWidth / 3
+                        height: navigation.availableHeight
+                        hoverEnabled: true
+                        text: modelData
+                        background: Rectangle {
+                            radius: height / 2
+                            color: tab.hovered || tab.visualFocus ? "#12ffffff" : "transparent"
+                        }
+                        contentItem: Label {
+                            text: tab.text
+                            color: tab.checked ? root.ink : "#b3b5c3"
+                            font.family: root.uiFont.family
+                            font.pixelSize: 13
+                            font.bold: tab.checked
+                            elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+                }
             }
 
             Label {
                 Layout.fillWidth: true
-                visible: text.length > 0
+                visible: navigation.currentIndex === 1 && text.length > 0
                 text: root.queue.recommendationError
                     ? qsTranslate("Oran7Ui", root.queue.recommendationError)
                     : root.queue.recommendationBusy ? qsTranslate("Oran7Ui", "正在加载推荐…")
-                    : playlist.listModel.count === 0
+                    : Client.tracks.recommendations.count === 0
                         ? qsTranslate("Oran7Ui", "从底部网易云推荐菜单开始播放") : ""
                 color: Qt.alpha(root.ink, 0.72)
                 font.family: root.uiFont.family
@@ -187,31 +248,32 @@ Item {
                 wrapMode: Text.Wrap
             }
 
-            Oran7RecommendationListView {
-                id: playlist
-                objectName: "recommendationDrawerPlaylist"
-                bottomOverlayInset: root.bottomOverlayInset
+            StackLayout {
+                objectName: "recommendationDrawerPages"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                listModel: Client.tracks.recommendations
+                currentIndex: navigation.currentIndex
                 opacity: root.opened ? 1 : 0
                 Behavior on opacity {
                     OpacityAnimator {
-                        id: playlistFade
+                        id: pagesFade
                         duration: root.opened ? 240 : 180
                         easing.type: Easing.InOutCubic
                     }
                 }
-                onViewportInteracted: {
-                    root.followingPlayback = false
-                    root.focusPending = false
+                Oran7DrawerQueueList {
+                    objectName: "recommendationDrawerPlaybackQueue"
+                    listModel: root.queue.model
+                    emptyText: qsTranslate("Oran7Ui", "暂无播放队列")
                 }
-                onViewportRestored: Qt.callLater(root.focusCurrentTrack)
-
-                onItemClicked: function(index) { root.queue.activate(listModel, index) }
-                onItemDoubleClicked: function(index) { root.queue.activate(listModel, index) }
-                onItemLoved: function(index) { Client.cloudMusic.toggleLike(listModel.get(index)) }
-                onItemIntegrated: function(index) { Client.toggleTrackIntegration(listModel.get(index)) }
+                Oran7DrawerQueueList {
+                    objectName: "recommendationDrawerPlaylist"
+                    listModel: Client.tracks.recommendations
+                }
+                Oran7DrawerQueueList {
+                    objectName: "recommendationDrawerHistory"
+                    emptyText: qsTranslate("Oran7Ui", "暂无播放历史")
+                }
             }
         }
     }

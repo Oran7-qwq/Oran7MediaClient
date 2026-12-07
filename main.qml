@@ -147,14 +147,17 @@ ApplicationWindow {
         mainWindow.requestActivate();//native-api
     }
 
-    // --- MainWindow 性能监测：最右上角网络延迟，FPS 放在其左侧 ---
+    // --- MainWindow 性能监测：固定贴在窗口最小化/最大化/关闭按钮左侧，顶部边距 4px ---
+    readonly property real statusBadgeRightMargin: __captionBar.windowButtonsWidth + 14
+
     Text {
         id: netLatencyText
         opacity: rightRectangle.networkLatencyOpacity
         visible: opacity > 0
         anchors.top: parent.top
+        anchors.topMargin: 4
         anchors.right: parent.right
-        anchors.margins: 5
+        anchors.rightMargin: mainWindow.statusBadgeRightMargin
         z: 99
         color: !Oran7NetworkMonitor.online ? "#c42b1c"
               : (Oran7NetworkMonitor.latencyMs < 180 ? "#2ea44f" : "#e6a23c")
@@ -171,8 +174,9 @@ ApplicationWindow {
         opacity: rightRectangle.videoControlsOpacity
         visible: opacity > 0
         anchors.top: parent.top
+        anchors.topMargin: 4
         anchors.right: netLatencyText.visible ? netLatencyText.left : parent.right
-        anchors.margins: 5
+        anchors.rightMargin: netLatencyText.visible ? 10 : mainWindow.statusBadgeRightMargin
         z: 99
         color: "#74ccd6"
         font.pixelSize: 12
@@ -290,8 +294,6 @@ ApplicationWindow {
             windowButtonsHovered: __captionBar.windowButtonsHovered
 
             musicBottomInset: bottomRectangle.dockHeight + 2 * bottomRectangle.dockMargin
-            recommendationOverlayHost: mainRectangle
-            recommendationOverlayZ: bottomPage.lyricsOverlayZ + 1
 
             anchors.left: parent.left
             anchors.leftMargin: leftRectangle.extent
@@ -313,24 +315,23 @@ ApplicationWindow {
         Oran7RenderOcclusion { target: oran7IconAreaItem; occluded: bottomPage.coverOccludesMain }
         Oran7RenderOcclusion { target: openCaptionBtn; occluded: bottomPage.coverOccludesMain }
 
-        // ====== 灵动岛======= //
-        Oran7LyricsIsland {
-            id: lyricsIsland
-            anchors.top: parent.top
-            anchors.topMargin: 14
-            anchors.horizontalCenter: rightRectangle.horizontalCenter
-            islandVisible: false
-            lyricGradientColorIndex: 12
+        // Oran7LyricsIsland {
+        //     id: lyricsIsland
+        //     anchors.top: parent.top
+        //     anchors.topMargin: 14
+        //     anchors.horizontalCenter: rightRectangle.horizontalCenter
+        //     islandVisible: false
+        //     lyricGradientColorIndex: 12
 
-            // 点击底部播放栏的“灵动岛”按钮切换显示/隐藏
-            Connections
-            {
-                target: bottomPage
-                function onIslandClicked() {
-                    lyricsIsland.toggle()
-                }
-            }
-        }
+        //     // 点击底部播放栏的“灵动岛”按钮切换显示/隐藏
+        //     Connections
+        //     {
+        //         target: bottomPage
+        //         function onIslandClicked() {
+        //             lyricsIsland.toggle()
+        //         }
+        //     }
+        // }
 
         // ====== 桌面歌词悬浮窗（独立于主窗口） ======
         // 窗口由 mainWindow.lyricsFloatingHost 按需创建/销毁；这里只转发底部入口。
@@ -339,6 +340,18 @@ ApplicationWindow {
             function onFloatingLyricsClicked() {
                 mainWindow.toggleFloatingLyrics()
             }
+        }
+
+        // 与歌词窗口、底部播放栏共用宿主，打开和收起期间层级一致。
+        Oran7RecommendationDrawer {
+            id: recommendationDrawer
+            anchors.right: parent.right
+            y: rightRectangle.y + rightRectangle.stackViewport.y
+            width: Math.min(440, rightRectangle.width)
+            height: rightRectangle.stackViewport.height
+            z: bottomPage.lyricsOverlayZ + 1
+            available: rightRectangle.musicPageActive
+            bottomOverlayInset: rightRectangle.musicBottomInset
         }
 
         // -- 主体底部 --
@@ -451,6 +464,16 @@ ApplicationWindow {
                 fragmentShader: "qrc:/shaders/musicBarShadow.frag.qsb"
             }
 
+            // 底部播放条上方的天气氛围层（支持雪天/雨天/樱花/枫叶/关闭，后台线程异步预编译 DXBC）
+            Oran7BottomSnowOverlay {
+                parent: bottomRectangle
+                z: 2
+                shaderClient: Client
+                prewarmReady: mainWindow.startupReleased
+                active: bottomRectangle.musicPageActive && bottomRectangle.visible
+                weatherMode: Oran7Theme.Oran7MusicPlayControls.weatherEffect ?? "snow"
+            }
+
             Behavior on height {
                 enabled: true
                 NumberAnimation {
@@ -458,9 +481,7 @@ ApplicationWindow {
                     easing.type: Easing.OutCubic
                 }
             }
-            z: bottomPage.lyricsOverlayVisible || rightRectangle.recommendationQueueVisible
-                ? rightRectangle.recommendationOverlayZ + 1
-                : Math.max(leftRectangle.z, rightRectangle.z) + 1
+            z: recommendationDrawer.z + 1
 
             //initilization
             height: rightRectangle.musicPageActive ? dockHeight : 0
@@ -479,6 +500,7 @@ ApplicationWindow {
             BottomPage {
                 id: bottomPage
                 preferences: mainWindow.preferences
+                prewarmReady: mainWindow.startupReleased
                 lyricsOverlayHost: mainRectangle
                 lyricsWindowMinimizeButton: __captionBar.minimizeButtonItem
                 anchors.fill: parent
@@ -488,12 +510,13 @@ ApplicationWindow {
                 // 控件随当前宽度切换，收起时保留到宽度不足为止。
                 expanded: rightRectangle.musicPageActive
                 expandedWidth: bottomRectangle.expandedWidth
-                islandOpen: lyricsIsland.islandVisible
-                recommendationQueueOpen: rightRectangle.recommendationQueueOpen
-                onRecommendationQueueClicked: rightRectangle.toggleRecommendationQueue()
+                islandOpen:Oran7Theme.Oran7MusicLyricsIsland.floatingEnabled
+                recommendationQueueOpen: recommendationDrawer.opened
+                onRecommendationQueueClicked: recommendationDrawer.toggle()
                 onDockDragStarted: sceneX => bottomRectangle.startDockDrag(sceneX)
                 onDockDragMoved: sceneX => bottomRectangle.moveDockDrag(sceneX)
                 onDockDragEnded: bottomRectangle.finishDockDrag()
+                onIslandClicked: toggleFloatingLyrics();
             }
         }
 
@@ -745,7 +768,8 @@ ApplicationWindow {
             Oran7BlurCard {
                 anchors.fill: parent
                 blurSource: animatedWindowWarperbackgoundImage
-                themeColor: "#04FFFFFF"
+                // 叠加一层淡淡的黑色半透明阴影，提升作者简介区在亮色壁纸上的对比度
+                themeColor: "#52080b14"
                 saturation:0.0
                 brightness:0.0
                 contrast:0.8

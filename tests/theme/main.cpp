@@ -297,9 +297,12 @@ static void checkProductionSources(Oran7Theme& theme, Oran7ThemeProfileManager& 
             if (group == "Oran7VideoPlayer")
                 check(actual.size() == legacy.value(group).size() + 4,
                       "video player publishes four new optional danmaku fields");
-            else if (group == "Oran7MusicPlayControls" || group == "Oran7MusicLyricsWindow")
-                check(actual.size() == legacy.value(group).size() + 3,
-                      "music controls and lyrics publish three optional backdrop fields beside legacy values");
+            else if (group == "Oran7MusicPlayControls")
+                check(actual.size() == legacy.value(group).size() + 4,
+                      "music controls publish optional backdrop and weather fields beside legacy values");
+            else if (group == "Oran7MusicLyricsWindow")
+                check(actual.size() == legacy.value(group).size() + 7,
+                      "lyrics window publishes optional backdrop, vinyl and depth blur fields beside legacy values");
             else if (group == "Oran7CoverWall")
                 check(actual.size() == 3 && actual["playingAccentColor"].value<QColor>() == QColor("#9ed4ff"),
                       "cover wall publishes its mask and default playback accent");

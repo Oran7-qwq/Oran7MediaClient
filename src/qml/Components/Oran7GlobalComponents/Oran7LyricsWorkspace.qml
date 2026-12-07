@@ -11,9 +11,15 @@ Item {
     property string songTitle: ""
     property string artist: ""
     property string songIdentity: ""
+    property url coverSource: ""
     property var currentTrack: ({})
     property bool playbackPlaying: false
     property bool playbackOpening: false
+    property bool ambientBlurEnabled: false
+    property bool vinylEnabled: true
+    property string vinylStyle: "acrylic"
+    property real vinylOpacity: 0.55
+    property bool lyricDepthBlurEnabled: true
     property var sourceModels: []
     property color accentColor: "#c3b5ec"
     property color lyricColor: "#fff8ef"
@@ -87,6 +93,11 @@ Item {
     signal closeRequested()
     signal trackActivated(var model, int index)
     signal togglePlaybackRequested
+    signal ambientBlurToggled(bool enabled)
+    signal vinylEnabledToggled(bool enabled)
+    signal vinylStyleSelected(string style)
+    signal vinylOpacityEdited(real opacity)
+    signal lyricDepthBlurToggled(bool enabled)
     function selectPage(index) {
         if (!presentationActive || index < 0 || index > 1) return
         if (index === currentIndex || pageFade.running) {
@@ -115,9 +126,28 @@ Item {
         }
     }
     onPresentationActiveChanged: {
-        if (!presentationActive) { pendingPageIndex = -1; pageWarmup.cancel() }
+        if (!presentationActive) {
+            pendingPageIndex = -1
+            pageWarmup.cancel()
+            styleMenu.closeMenu()
+        }
     }
-    onCurrentIndexChanged: if (currentIndex === 1) coverPageCreated = true
+    onCurrentIndexChanged: {
+        if (currentIndex === 1) {
+            coverPageCreated = true
+            styleMenu.closeMenu()
+            // 先同步做好聚焦封面居中与其余封面隐藏准备，避免切页首帧闪现整墙后再消失。
+            if (coverPage.item && typeof coverPage.item.prepareEntrance === "function")
+                coverPage.item.prepareEntrance()
+            Qt.callLater(function() {
+                if (root.currentIndex === 1 && root.presentationActive
+                        && coverPage.item && typeof coverPage.item.playEntranceWave === "function")
+                    coverPage.item.playEntranceWave()
+            })
+        } else if (coverPage.item && typeof coverPage.item.stopEntranceWave === "function") {
+            coverPage.item.stopEntranceWave()
+        }
+    }
     // ESC 关闭歌词窗的策略已禁用；只保留关闭按钮和外部显式 closeLyricsWindow。
     Keys.onEscapePressed: event => { event.accepted = true }
 
@@ -134,7 +164,15 @@ Item {
             showHeader: false
             songTitle: root.songTitle
             artist: root.artist
+            albumName: String(root.currentTrack?.album || "")
             songIdentity: root.songIdentity
+            coverSource: root.coverSource
+            blurSource: root.blurSource
+            playbackPlaying: root.playbackPlaying
+            vinylEnabled: root.vinylEnabled
+            vinylStyle: root.vinylStyle
+            vinylOpacity: root.vinylOpacity
+            lyricDepthBlurEnabled: root.lyricDepthBlurEnabled
             accentColor: root.accentColor
             lyricColor: root.lyricColor
             secondaryLyricColor: root.secondaryLyricColor
@@ -142,6 +180,7 @@ Item {
             restingFontSize: root.restingFontSize
             bottomClearance: root.bottomClearance
             presentationActive: root.presentationActive && (root.currentIndex === 0 || root.warmingLyrics)
+            onTogglePlaybackRequested: root.togglePlaybackRequested()
         }
         Loader {
             id: coverPage
@@ -256,58 +295,7 @@ Item {
                 }
             }
         }
-        Item {
-            id: songInformation
-            objectName: "lyricsWorkspaceSongInfo"
-            anchors.left: navigation.right
-            anchors.leftMargin: 12
-            anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(0, Math.min(340, Math.max(160, songTitleLabel.implicitWidth + 28,
-                songArtistLabel.implicitWidth + 28), header.width - x - header.captionRightInset))
-            height: header.height
-            visible: width >= 100
-            Oran7RecommendationSurface {
-                objectName: "lyricsWorkspaceSongInfoBackground"
-                anchors.fill: parent
-                radius: 10
-                blurSource: root.blurSource
-                sourceTrackingPosition: Qt.point(header.x + songInformation.x, header.y + songInformation.y)
-            }
-            Column {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.margins: 14
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 3
-                Label {
-                    id: songTitleLabel
-                    objectName: "lyricsWorkspaceSongTitle"
-                    width: parent.width
-                    text: root.songTitle || qsTranslate("Oran7Ui", "纯音乐，请欣赏")
-                    color: root.lyricColor
-                    font.family: root.uiFont.family
-                    font.pixelSize: 16
-                    font.bold: true
-                    elide: Text.ElideRight
-                }
-                Label {
-                    id: songArtistLabel
-                    width: parent.width
-                    text: root.artist
-                    visible: text.length > 0
-                    color: "#b3b5c3"
-                    font.family: root.uiFont.family
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
-                }
-            }
-            MouseArea {
-                anchors.fill: parent
-                acceptedButtons: Qt.AllButtons
-                preventStealing: true
-                onWheel: wheel => wheel.accepted = true
-            }
-        }
+        // 顶部栏仅保留左上角收起按钮与视图切换胶囊，不再重复显示歌名与歌手。
         ToolButton {
             id: closeButton
             objectName: "lyricsWorkspaceClose"
@@ -346,5 +334,29 @@ Item {
             ToolTip.visible: hovered
             ToolTip.text: Accessible.name
         }
+    }
+
+    // 右下角圆形毛玻璃样式控制按钮及悬浮设置菜单，与底部播放条水平对齐。
+    Oran7LyricsStyleMenu {
+        id: styleMenu
+        anchors.right: parent.right
+        anchors.rightMargin: 24
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 26
+        z: 3
+        visible: root.currentIndex === 0 && !root.pageTransitioning && root.presentationActive
+        blurSource: root.blurSource
+        accentColor: root.accentColor
+        renderingActive: root.presentationActive && root.currentIndex === 0
+        ambientBlurEnabled: root.ambientBlurEnabled
+        vinylEnabled: root.vinylEnabled
+        vinylStyle: root.vinylStyle
+        vinylOpacity: root.vinylOpacity
+        lyricDepthBlurEnabled: root.lyricDepthBlurEnabled
+        onAmbientBlurRequested: enabled => root.ambientBlurToggled(enabled)
+        onVinylEnabledRequested: enabled => root.vinylEnabledToggled(enabled)
+        onVinylStyleRequested: style => root.vinylStyleSelected(style)
+        onVinylOpacityRequested: opacity => root.vinylOpacityEdited(opacity)
+        onLyricDepthBlurRequested: enabled => root.lyricDepthBlurToggled(enabled)
     }
 }

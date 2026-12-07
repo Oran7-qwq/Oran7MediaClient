@@ -27,22 +27,28 @@
         "Oran7MusicLyricsIsland": {
             "__tokens__": {
                 "backgroundImage_url": "C:/Users/funny/Pictures/OranMediaClientWallPaper/fe8e786c53df14a8bcbcaf14ee8f648d.jpg",
-                "floatingCenterX": 2262,
-                "floatingLyricsHeight": 72,
+                "floatingCenterX": 1588,
+                "floatingEnabled": true,
+                "floatingLyricsHeight": 59,
                 "floatingOpacity": 1,
                 "floatingPositionVersion": 2,
-                "floatingX": 1980,
-                "floatingY": 47,
+                "floatingX": 1458.309,
+                "floatingY": 162,
                 "lyricsFontSize": 28
             }
         },
         "Oran7MusicLyricsWindow": {
             "__tokens__": {
-                "backgroundOpacity": 0,
+                "backgroundColor": "#0d1c30",
+                "backgroundOpacity": 0.2,
                 "brightness": 0,
                 "contrast": 0.8,
+                "lyricDepthBlurEnabled": false,
                 "saturation": 0,
-                "textSizeBase": "$genFontSize(24)"
+                "textColorBase": "$genColor(#fefefe)",
+                "textSizeBase": "$genFontSize(40)",
+                "vinylOpacity": 1,
+                "vinylStyle": "classic"
             }
         },
         "Oran7MusicPlayControls": {
@@ -51,30 +57,28 @@
                 "backgroundOpacity": 0.16,
                 "blurBorderWidth": 2,
                 "brightness": -0.2,
-                "contrast": 0.1,
+                "contrast": 0.6,
                 "progressVisibleBar_ColorIndex": 12,
-                "saturation": 1
+                "saturation": 1,
+                "weatherEffect": "rain"
             }
         },
         "Oran7MusicPlaylistView": {
             "__tokens__": {
                 "listViewFontPixelSize": 20,
                 "rowAccentColor": "#a72b37",
+                "rowBackgroundColor": "#a5bee0",
                 "rowBlurAmount": 1,
                 "rowBlurContrast": 0.6,
+                "rowBlurEnabled": true,
                 "rowBlurSaturation": 0.7,
                 "rowTextColor": "#0d0d0d",
                 "textColorBase": "$genColor(#818cf8)"
             }
         },
-        "Oran7ScreenCapture": {
-            "__tokens__": {
-                "workspaceSkin": "violet"
-            }
-        },
         "Oran7VideoPlayer": {
             "__tokens__": {
-                "DanmakuDensity": 0.5,
+                "DanmakuDensity": 0.25,
                 "DanmakuHeightRatio": 0.3333333333333333,
                 "DanmakuOpacity": 0.25
             }

@@ -150,6 +150,7 @@ Fields component(const QString& name)
             fields.insert("backgroundColor", {Type::Color, 0, 0, {}, false});
             fields.insert("backgroundOpacity", {Type::Number, 0, 1, {}, false});
             fields.insert("blurBorderWidth", {Type::Integer, 0, 6, {}, false});
+            fields.insert("weatherEffect", {Type::String, 0, 0, {"snow", "rain", "sakura", "maple", "none"}, false});
         }
         return fields;
     }
@@ -159,10 +160,14 @@ Fields component(const QString& name)
         fields.insert("textSizeBase", {Type::Number, 12, 40});
         if (name == "Oran7MusicLyricsWindow")
         {
-            // 旧版自定义主题可以缺省新增的背景字段。
+            // 旧版自定义主题可以缺省新增的背景与黑胶/歌词景深字段。
             fields.insert("backgroundColor", {Type::Color, 0, 0, {}, false});
             fields.insert("backgroundOpacity", {Type::Number, 0, 1, {}, false});
             fields.insert("blurBorderWidth", {Type::Integer, 0, 6, {}, false});
+            fields.insert("vinylEnabled", {Type::Boolean, 0, 0, {}, false});
+            fields.insert("vinylStyle", {Type::String, 0, 0, {"acrylic", "classic"}, false});
+            fields.insert("vinylOpacity", {Type::Number, 0.15, 1.0, {}, false});
+            fields.insert("lyricDepthBlurEnabled", {Type::Boolean, 0, 0, {}, false});
         }
         if (name == "Oran7MusicLyricsIsland")
         {

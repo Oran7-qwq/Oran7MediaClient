@@ -361,10 +361,31 @@ Item {
     check(lyricsPage->mapToItem(workspace, QPointF()) == QPointF() && lyricsPage->size() == workspace->size()
               && coverLoader->mapToItem(workspace, QPointF()) == QPointF() && coverLoader->size() == workspace->size(),
           "lyrics and cover pages fill the entire window behind the floating header");
-    auto* songInfo = find(root, "lyricsWorkspaceSongInfo");
-    check(songInfo && find(songInfo, "lyricsWorkspaceSongInfoBackground") && songInfo->width() <= 340
-              && songInfo->mapToItem(workspace, QPointF()).x() > navigation->mapToItem(workspace, QPointF(navigation->width(), 0)).x(),
-          "song information keeps a compact independent rectangular floating surface");
+    check(!find(root, "lyricsWorkspaceSongInfo"),
+          "header removes duplicate song title/artist card and keeps only close + navigation");
+    check(find(root, "lyricsVinylDisc") && find(root, "lyricsStyleMenu"),
+          "redesigned lyrics workspace exposes vinyl disc and bottom-right style menu");
+    auto* vinylCover = find(root, "lyricsVinylCover");
+    auto* vinylDisc = find(root, "lyricsVinylDisc");
+    check(vinylDisc && vinylCover && vinylCover->width() >= vinylDisc->width() * 0.52
+              && vinylCover->width() <= vinylDisc->width() * 0.56,
+          "vinyl center album cover occupies 52%-56% of total disc diameter");
+    check(workspace->property("vinylStyle").toString() == QStringLiteral("acrylic")
+              && qAbs(workspace->property("vinylOpacity").toReal() - 0.55) < 0.001,
+          "vinyl defaults to translucent acrylic at 55% opacity");
+    workspace->setProperty("ambientBlurEnabled", true);
+    workspace->setProperty("vinylStyle", QStringLiteral("classic"));
+    workspace->setProperty("vinylOpacity", 0.45);
+    workspace->setProperty("lyricDepthBlurEnabled", false);
+    check(workspace->property("ambientBlurEnabled").toBool()
+              && workspace->property("vinylStyle").toString() == QStringLiteral("classic")
+              && qAbs(workspace->property("vinylOpacity").toReal() - 0.45) < 0.001
+              && !workspace->property("lyricDepthBlurEnabled").toBool(),
+          "style menu properties update workspace state live");
+    workspace->setProperty("ambientBlurEnabled", false);
+    workspace->setProperty("vinylStyle", QStringLiteral("acrylic"));
+    workspace->setProperty("vinylOpacity", 0.55);
+    workspace->setProperty("lyricDepthBlurEnabled", true);
     check(workspace->property("currentIndex").toInt() == 0 && lyricsPage->isVisible()
               && !coverLoader->property("active").toBool(), "lyrics own the default page and cover wall is created lazily");
     check(navigation->mapToItem(workspace, QPointF()).x() == 76
@@ -1262,7 +1283,8 @@ static void checkWrappedEmphasis(QQmlEngine& engine, QTemporaryDir& dir, Oran7Ly
 static void checkBackdropAndGeometry(QQmlEngine& engine, QTemporaryDir& dir, QStringList& warnings,
                                      Oran7LyricsClientFixture& client, const QString& lyricPath) {
     const auto folder = QStringLiteral(APP_ROOT) + "/src/qml/Components/Oran7GlobalComponents/";
-    for (const auto* name : {"Oran7AnimatedWindow.qml", "Oran7LyricsBackdrop.qml", "Oran7LyricsStage.qml", "Oran7LyricsView.qml"}) {
+    for (const auto* name : {"Oran7AnimatedWindow.qml", "Oran7LyricsBackdrop.qml", "Oran7LyricsStage.qml",
+                             "Oran7LyricsView.qml", "Oran7LyricsVinylDisc.qml", "Oran7RoundedImage.qml"}) {
         QFile input(folder + name), output(dir.filePath(name));
         check(input.open(QIODevice::ReadOnly) && output.open(QIODevice::WriteOnly), "read actual animated window and backdrop");
         auto data = input.readAll();
@@ -1442,7 +1464,7 @@ int main(int argc, char** argv) {
     if (layoutPreview) {
         // 软件后端不支持 DropShadow；独立预览进程只关闭临时副本的纹理层。
         // 默认验证进程始终加载未替换的生产组件，避免在运行中切换 Qt 的阴影资源。
-        for (const auto* name : {"Oran7LyricsStage.qml", "Oran7LyricsView.qml"}) {
+        for (const auto* name : {"Oran7LyricsStage.qml", "Oran7LyricsView.qml", "Oran7LyricsVinylDisc.qml", "Oran7RoundedImage.qml"}) {
             QFile input(componentFolder + name), output(dir.filePath(name));
             check(input.open(QIODevice::ReadOnly) && output.open(QIODevice::WriteOnly), "prepare isolated layout-only copy");
             auto data = input.readAll();

@@ -83,5 +83,12 @@
         <file>shaders/playlistImage.frag</file>
         <file>shaders/VideoPlayerRenderGLSL.frag</file>
         <file>shaders/VideoPlayerRenderGLSL.vert</file>
+        <file>shaders/blurCardSurface.frag</file>
+        <file>shaders/bottomMaple.frag</file>
+        <file>shaders/bottomRain.frag</file>
+        <file>shaders/bottomSakura.frag</file>
+        <file>shaders/bottomSnow.frag</file>
+        <file>shaders/lyricsEndfieldTransition.frag</file>
+        <file>shaders/vinylDisc.frag</file>
     </qresource>
 </RCC>

@@ -6,7 +6,7 @@
       {
         "id": "7ccd67c9b51cbcd5",
         "type": "tabs",
-        "dimension": 19.31637519872814,
+        "dimension": 64.00394477317555,
         "children": [
           {
             "id": "eb7bb98593e92657",
@@ -22,13 +22,27 @@
               "icon": "lucide-list",
               "title": "大纲"
             }
+          },
+          {
+            "id": "2bfa49c4f8849700",
+            "type": "leaf",
+            "state": {
+              "type": "bases",
+              "state": {
+                "file": "未命名.base",
+                "viewName": "视图"
+              },
+              "icon": "lucide-table",
+              "title": "未命名"
+            }
           }
-        ]
+        ],
+        "currentTab": 1
       },
       {
         "id": "c5c58a90f9f3901a",
         "type": "tabs",
-        "dimension": 80.68362480127186,
+        "dimension": 35.99605522682446,
         "children": [
           {
             "id": "b48015e9b534c005",
@@ -237,8 +251,9 @@
       "bases:新建数据库": false
     }
   },
-  "active": "4586d2ca8c2eb04f",
+  "active": "2bfa49c4f8849700",
   "lastOpenFiles": [
+    "未命名.md",
     "ADR/0000-template.md",
     "未命名.base",
     "MODULES - 模块.md",

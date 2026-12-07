@@ -12,6 +12,7 @@
 #include "Oran7ScreenCaptureBridge.h"
 #include "Oran7AudioEffects.h"
 #include "Oran7AudioVisualizer.h"
+#include "Oran7ShaderPrecompiler.h"
 
 #include "Oran7GlobalHelper.h"
 #include "Oran7AppConfigManager.h"
@@ -51,6 +52,7 @@ Oran7MediaClient::Oran7MediaClient(const QString &host,quint16 port,QObject *par
     QQmlEngine::setObjectOwnership(m_tracks.get(), QQmlEngine::CppOwnership);
     m_metadataService = std::make_unique<Oran7TrackMetadataService>();
     m_legacyClient = std::make_unique<Oran7LegacyServerClient>(host, port);
+    m_shaderPrecompiler = std::make_unique<Oran7ShaderPrecompiler>();
     // Client 保留 QML 状态入口，播放生命周期交由 Controller。
     m_playback = std::make_unique<Oran7PlaybackState>();
     m_visualizer = std::make_unique<Oran7AudioVisualizer>(Oran7AppConfigManager::ins().defaultVisualizerConfig());
@@ -204,6 +206,7 @@ Oran7MediaClient::~Oran7MediaClient()
     m_lyricsService->stop();
     m_captureBridge.reset();
     m_legacyClient.reset();
+    m_shaderPrecompiler.reset();
     for (auto& connection : m_connections) QObject::disconnect(connection);
 }
 
@@ -229,6 +232,12 @@ void Oran7MediaClient::shutdown()
     m_captureBridge->shutdown();
     m_playbackController->shutdown();
     m_visualizer->shutdown();
+    if (m_shaderPrecompiler) m_shaderPrecompiler->shutdown();
+}
+
+QUrl Oran7MediaClient::prepareShader(const QUrl& sourceUrl)
+{
+    return m_shaderPrecompiler ? m_shaderPrecompiler->prepareShader(sourceUrl) : sourceUrl;
 }
 
 QString Oran7MediaClient::mediaSource() const
@@ -239,6 +248,7 @@ QString Oran7MediaClient::mediaSource() const
 void Oran7MediaClient::initializeConnections()
 {
     m_connections << connect(m_legacyClient.get(), &Oran7LegacyServerClient::loginSuccess, this, &Oran7MediaClient::loginSuccess);
+    m_connections << connect(m_shaderPrecompiler.get(), &Oran7ShaderPrecompiler::shaderPrepared, this, &Oran7MediaClient::shaderPrepared);
     m_connections << connect(m_legacyClient.get(), &Oran7LegacyServerClient::loginInputFormatValid, this, &Oran7MediaClient::loginInputFormatValid);
     m_connections << connect(m_legacyClient.get(), &Oran7LegacyServerClient::integratedMusicElementReady, this, [this](const QString& cover, const QString& title, const QString& artist,
             const QString& album, const QString& timesize, const QString& musicId) {

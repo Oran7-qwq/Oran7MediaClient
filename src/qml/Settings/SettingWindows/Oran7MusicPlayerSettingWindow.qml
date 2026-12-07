@@ -242,10 +242,69 @@ Oran7SettingsPanel {
                 Oran7ExpandItem{
                     expand: musicPlayControlsBar.expand
                     Column{
+                        // --- Oran7MusicPlayControls-WeatherEffect ---
+                        Column {
+                            width: parent.width
+                            topPadding: 6
+                            bottomPadding: 8
+                            spacing: 5
+                            Label {
+                                leftPadding: 4
+                                text: qsTranslate("Oran7Ui", "天气氛围")
+                                color: Oran7MainUiSetting.textColor
+                                font.family: Oran7MainUiSetting.fontFamily
+                                font.pixelSize: Oran7MainUiSetting.textPixelSize
+                            }
+                            Oran7PreferenceChoice {
+                                id: playControlsWeatherChoice
+                                objectName: "playControlsWeatherChoice"
+                                width: parent.width
+                                readonly property var modeValues: ["snow", "rain", "sakura", "maple", "none"]
+                                readonly property string activeMode: String(Oran7Theme.Oran7MusicPlayControls.weatherEffect ?? "snow")
+                                badge: activeMode === "rain" ? "雨"
+                                     : (activeMode === "sakura" ? "樱"
+                                     : (activeMode === "maple" ? "枫"
+                                     : (activeMode === "none" ? "关" : "雪")))
+                                popupTitle: qsTranslate("Oran7Ui", "顶部天气氛围")
+                                model: [
+                                    qsTranslate("Oran7Ui", "雪天"),
+                                    qsTranslate("Oran7Ui", "雨天"),
+                                    qsTranslate("Oran7Ui", "樱花"),
+                                    qsTranslate("Oran7Ui", "枫叶"),
+                                    qsTranslate("Oran7Ui", "关闭")
+                                ]
+                                subtitles: [
+                                    qsTranslate("Oran7Ui", "飘雪与微霜"),
+                                    qsTranslate("Oran7Ui", "细雨与水花"),
+                                    qsTranslate("Oran7Ui", "落樱与春叶"),
+                                    qsTranslate("Oran7Ui", "秋枫与落叶"),
+                                    qsTranslate("Oran7Ui", "关闭顶部天气效果")
+                                ]
+                                currentIndex: {
+                                    const idx = modeValues.indexOf(activeMode)
+                                    return idx >= 0 ? idx : 0
+                                }
+                                onActivated: function(index) {
+                                    if (index >= 0 && index < modeValues.length)
+                                        Oran7Theme.saveComponentToken("Oran7MusicPlayControls", "weatherEffect", modeValues[index])
+                                    currentIndex = Qt.binding(function() {
+                                        const idx = modeValues.indexOf(activeMode)
+                                        return idx >= 0 ? idx : 0
+                                    })
+                                }
+                                Connections {
+                                    target: musicPlayControlsBar
+                                    function onExpandChanged() {
+                                        if (!musicPlayControlsBar.expand)
+                                            playControlsWeatherChoice.popup.close()
+                                    }
+                                }
+                            }
+                        }
                         // --- textColor ---
                         Oran7ColorSettingGroup{
                             title:qsTranslate("Oran7Ui", "文字颜色")
-                            checkedColor: Oran7Theme.Oran7MusicPlayControls[colorToken +"-6"]
+                            checkedColor: Oran7Theme.Oran7MusicPlayControls[colorToken] ?? Oran7Theme.Oran7MusicPlayControls[colorToken + "-6"]
                             componentName: "Oran7MusicPlayControls"
                             colorToken:"textColorBase"
                             onEnterOfTextFiled: function(text){
@@ -259,7 +318,7 @@ Oran7SettingsPanel {
                         // --- iconColor ---
                         Oran7ColorSettingGroup{
                             title:qsTranslate("Oran7Ui", "图标颜色")
-                            checkedColor: Oran7Theme.Oran7MusicPlayControls[colorToken +"-6"]
+                            checkedColor: Oran7Theme.Oran7MusicPlayControls[colorToken] ?? Oran7Theme.Oran7MusicPlayControls[colorToken + "-6"]
                             componentName: "Oran7MusicPlayControls"
                             colorToken:"iconColorBase"
                             onEnterOfTextFiled: function(text){
@@ -420,7 +479,7 @@ Oran7SettingsPanel {
                         // --- LyricsWin_Lyrics-TextColor ---
                         Oran7ColorSettingGroup{
                             title:qsTranslate("Oran7Ui", "歌词颜色")
-                            checkedColor: Oran7Theme.Oran7MusicLyricsWindow[colorToken+"-6"]
+                            checkedColor: Oran7Theme.Oran7MusicLyricsWindow[colorToken] ?? Oran7Theme.Oran7MusicLyricsWindow[colorToken + "-6"]
                             componentName: "Oran7MusicLyricsWindow"
                             colorToken: "textColorBase"
                             onEnterOfTextFiled: function(text){
@@ -533,7 +592,7 @@ Oran7SettingsPanel {
                 Oran7SettingItem{
                     id: coverWallSetting
                     objectName: "coverWallSettingHeading"
-                    index: 5
+                    index: 3
                     text:qsTranslate("Oran7Ui", "封面阵列")
                     fontBold:true
                     gradientMaskEnabled: true
@@ -593,7 +652,7 @@ Oran7SettingsPanel {
                 // ~~~~~ MusicLyricsIsland ~~~~~
                 Oran7SettingItem{
                     id:musicLyricsIsland
-                    index: 3
+                    index: 4
                     text:qsTranslate("Oran7Ui", "歌词灵动岛")
                     fontBold:true
                     gradientMaskEnabled: true
@@ -625,7 +684,7 @@ Oran7SettingsPanel {
                         // --- LyricsIsland_BackdropColor（背景图关闭时的胶囊底色） ---
                         Oran7ColorSettingGroup{
                             title:qsTranslate("Oran7Ui", "背景颜色")
-                            checkedColor: Oran7Theme.Oran7MusicLyricsIsland[colorToken+"-6"]
+                            checkedColor: Oran7Theme.Oran7MusicLyricsIsland[colorToken] ?? Oran7Theme.Oran7MusicLyricsIsland[colorToken + "-6"]
                             componentName: "Oran7MusicLyricsIsland"
                             colorToken: "floatingBackdropColor"
                             onEnterOfTextFiled: function(text){
@@ -674,6 +733,57 @@ Oran7SettingsPanel {
                                     background_image_textField.textField.text = Oran7Theme.Oran7MusicLyricsIsland[parent.tokenName]
                                     background_image_textField.tempText = Oran7Theme.Oran7MusicLyricsIsland[parent.tokenName]
                                 }
+                            }
+                        }
+                        // --- LyricsIsland_BlurEnabled（背景图片模糊，与 BottomPage 一致） ---
+                        Oran7SettingItem {
+                            text: qsTranslate("Oran7Ui", "启用背景模糊")
+                            showTag: false
+                            Oran7SwitchToggleItem {
+                                autoToggle: false
+                                checked: Oran7Theme.Oran7MusicLyricsIsland.blurEffectEnabled
+                                onSwitchToggleChanged: function (checked) {
+                                    Oran7Theme.saveComponentToken("Oran7MusicLyricsIsland", "blurEffectEnabled", checked)
+                                }
+                            }
+                        }
+                        Oran7NumSettingGroup {
+                            value: Oran7Theme.Oran7MusicLyricsIsland.saturation
+                            title: qsTranslate("Oran7Ui", "模糊饱和度")
+                            property string componentName: "Oran7MusicLyricsIsland"
+                            property string tokenName: "saturation"
+                            sliderValueFrom: -1.0
+                            sliderValueTo: 2.0
+                            stepSize: 0.1
+                            valueDecimals: 1
+                            onCommitted: (value, thresholdPosition, ratio) => {
+                                Oran7Theme.saveComponentToken(componentName, tokenName, value)
+                            }
+                        }
+                        Oran7NumSettingGroup {
+                            value: Oran7Theme.Oran7MusicLyricsIsland.brightness
+                            title: qsTranslate("Oran7Ui", "模糊亮度")
+                            property string componentName: "Oran7MusicLyricsIsland"
+                            property string tokenName: "brightness"
+                            sliderValueFrom: -1.0
+                            sliderValueTo: 1.0
+                            stepSize: 0.1
+                            valueDecimals: 1
+                            onCommitted: (value, thresholdPosition, ratio) => {
+                                Oran7Theme.saveComponentToken(componentName, tokenName, value)
+                            }
+                        }
+                        Oran7NumSettingGroup {
+                            value: Oran7Theme.Oran7MusicLyricsIsland.contrast
+                            title: qsTranslate("Oran7Ui", "模糊对比度")
+                            property string componentName: "Oran7MusicLyricsIsland"
+                            property string tokenName: "contrast"
+                            sliderValueFrom: -1.0
+                            sliderValueTo: 1.0
+                            stepSize: 0.1
+                            valueDecimals: 1
+                            onCommitted: (value, thresholdPosition, ratio) => {
+                                Oran7Theme.saveComponentToken(componentName, tokenName, value)
                             }
                         }
                         //<<--- 悬浮歌词窗（桌面歌词）
@@ -753,7 +863,7 @@ Oran7SettingsPanel {
                 Oran7SettingItem{
                     id:neteasePlayerSetting
                     objectName: "neteaseRoamSettingsGroup"
-                    index: 3
+                    index: 5
                     text:qsTranslate("Oran7Ui", "网易云播放设置")
                     fontBold:true
                     gradientMaskEnabled: true
@@ -792,7 +902,7 @@ Oran7SettingsPanel {
                 Oran7SettingItem{
                     id: audioEffectsSetting
                     objectName: "audioEffectsSettingsGroup"
-                    index: 4
+                    index: 6
                     text: qsTranslate("Oran7Ui", "音效均衡器")
                     fontBold: true
                     gradientMaskEnabled: true
@@ -1019,7 +1129,7 @@ Oran7SettingsPanel {
                     id: visualizerSetting
                     objectName: "audioVisualizerSettingsGroup"
                     visible: !!root.visualizer
-                    index: 5
+                    index: 7
                     text: qsTranslate("Oran7Ui", "音频可视化效果")
                     fontBold: true
                     gradientMaskEnabled: true

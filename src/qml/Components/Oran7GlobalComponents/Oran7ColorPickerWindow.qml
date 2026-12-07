@@ -70,9 +70,10 @@ Window {
 
     function updateColorFromRGB(r, g, b) {
         var color = Qt.rgba(r, g, b, alpha)
-        hue = color.hsvHue
-        saturation = color.hsvSaturation
-        value = color.hsvValue
+        if (color.hsvHue >= 0)
+            hue = color.hsvHue
+        saturation = Math.max(0, Math.min(1, color.hsvSaturation))
+        value = Math.max(0, Math.min(1, color.hsvValue))
     }
 
     function colorToHexString(color) {
@@ -90,13 +91,10 @@ Window {
     property point clickPos: Qt.point(0, 0)
     property bool mouseIsPressed: false
 
-    // 初始化选中的颜色
+    // 初始化选中的颜色（包含纯白与灰度色，避免 hsvHue=-1 污染色相）
     Component.onCompleted: {
         alpha = selectedColor.a
-        if (String(selectedColor).toLowerCase() !== "#ffffff") {
-            //console.log("selectedColor:",selectedColor)
-            updateColorFromRGB(selectedColor.r, selectedColor.g, selectedColor.b)
-        }
+        updateColorFromRGB(selectedColor.r, selectedColor.g, selectedColor.b)
     }
 
     // 打开动画
@@ -246,20 +244,29 @@ Window {
                         }
                     }
 
-                    // 选择指示器
+                    // 选择指示器：圆心精确对齐 (saturation * width, (1 - value) * height)，消除点击位置与指示圆心的偏移
                     Rectangle {
-                        x: saturation * (parent.width - 12)
-                        y: (1 - value) * (parent.height - 12)
-                        width: 12
-                        height: 12
-                        radius: 6
+                        x: saturation * parent.width - width / 2
+                        y: (1 - value) * parent.height - height / 2
+                        width: 14
+                        height: 14
+                        radius: 7
                         color: "transparent"
                         border.width: 2
-                        border.color: Oran7MainUiSetting.isDark ? "black" : "white"
+                        border.color: "white"
+                        Rectangle {
+                            anchors.fill: parent
+                            anchors.margins: 2
+                            radius: width / 2
+                            color: "transparent"
+                            border.width: 1
+                            border.color: "#cc000000"
+                        }
                     }
 
                     MouseArea {
                         anchors.fill: parent
+                        cursorShape: Qt.CrossCursor
                         onPressed: mouse => handlePreviewMouse(mouse)
                         onPositionChanged: mouse => handlePreviewMouse(mouse)
 
@@ -291,16 +298,16 @@ Window {
                     }
                     radius: 8
 
-                    // 色相指示器
+                    // 色相指示器：圆心精确对齐 hue * width
                     Rectangle {
-                        x: hue * (parent.width - 14)
+                        x: hue * parent.width - width / 2
                         anchors.verticalCenter: parent.verticalCenter
                         width: 14
                         height: 14
                         radius: 7
                         color: Qt.hsva(hue, 1, 1, 1)
-                        border.width: 1
-                        border.color: Oran7MainUiSetting.isDark ? "black" : "white"
+                        border.width: 2
+                        border.color: "white"
                     }
 
                     MouseArea {
@@ -368,7 +375,7 @@ Window {
                                     font.family: Oran7MainUiSetting.fontFamily
                                     color: getContrastColor(model.color)
                                     font.bold: true
-                                    visible: currentColor === model.color
+                                    visible: Qt.colorEqual(currentColor, model.color)
                                 }
 
                                 MouseArea {

@@ -25,6 +25,8 @@ Item {
     readonly property bool holdsAppearance: selected && visible && showTrack
         && (!playbackLayoutReady || playbackOpening)
     property real hoverProgress: 0
+    // 入场缩放淡入进度（0=隐藏小方块 -> 1=完整显示），保留卡片原有的暗色遮罩。
+    property real entranceReveal: 1.0
     property real interactionMaskOpacity: 1
     // 同一轮聚焦、尺寸和播放通知合并后再选动画目标。
     onExpandsArtworkChanged: Qt.callLater(root.updateAppearance)
@@ -104,6 +106,8 @@ Item {
         y: -root.hoverPadding * root.hoverProgress
         width: root.width + root.hoverPadding * 2 * root.hoverProgress
         height: root.height + root.hoverPadding * 2 * root.hoverProgress
+        scale: 0.42 + 0.58 * root.entranceReveal
+        opacity: root.entranceReveal
         Rectangle {
             anchors.fill: parent
             visible: !artwork.fillsBackdrop

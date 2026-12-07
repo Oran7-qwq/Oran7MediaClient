@@ -413,6 +413,63 @@ Item {
     glassObject.reset();
     frame = render();
     check(warnings.isEmpty(), "texture idle retirement and rebuild introduce no QML or D3D11 warnings");
+
+    // 校验胶囊大圆角磨砂卡片在 D3D11 下由解析 SDF 渲染平滑外轮廓，不出现二值锯齿台阶。
+    QQmlComponent pillFixture(&engine);
+    pillFixture.setData(QString(R"qml(
+import QtQuick
+import "%1"
+Item {
+    width: 300; height: 120
+    property alias pill: pill
+    Rectangle { id: bg; anchors.fill: parent; color: "#203040" }
+    Oran7BlurCard {
+        id: pill
+        x: 20; y: 20; width: 260; height: 80
+        borderRadius: height / 2
+        borderWidth: 0
+        borderColor: "#44ffffff"
+        themeColor: "#c0e8f4ff"
+        showTopHighlight: false
+        blurSource: bg
+        blurEnabled: true
+        saturation: 0; contrast: 0; brightness: 0; blurAmount: 0.65
+    }
+})qml").arg(folder).toUtf8(), QUrl());
+    std::unique_ptr<QObject> pillObject(pillFixture.create());
+    check(bool(pillObject), "create capsule blur card for edge anti-aliasing check");
+    auto* pillRoot = qobject_cast<QQuickItem*>(pillObject.get());
+    pillRoot->setParentItem(window.contentItem());
+    pillRoot->setZ(101);
+    auto* pill = pillObject->property("pill").value<QQuickItem*>();
+    for (int i = 0; i < 4; ++i) frame = presentGlass();
+    check(bool(pillObject->findChild<QObject*>("blurCardSurface")), "D3D11 blur card renders through analytic SDF surface");
+    const int outsideRed = frame.pixelColor(10, 60).red();
+    const int insideRed = frame.pixelColor(100, 60).red();
+    check(insideRed - outsideRed > 100, "capsule fixture provides strong inside/outside contrast");
+    int smoothArcRows = 0;
+    for (int y = 26; y <= 46; ++y)
+    {
+        bool rowHasPartial = false;
+        for (int x = 20; x <= 60; ++x)
+        {
+            const int r = frame.pixelColor(x, y).red();
+            if (r > outsideRed + 12 && r < insideRed - 12) { rowHasPartial = true; break; }
+        }
+        if (rowHasPartial) ++smoothArcRows;
+    }
+    check(smoothArcRows >= 15, "capsule curved boundary has smooth sub-pixel anti-aliasing instead of binary staircasing");
+    pill->setProperty("borderWidth", 1);
+    pill->setProperty("themeColor", QColor(255, 255, 255, 8));
+    for (int i = 0; i < 3; ++i) frame = presentGlass();
+    const int darkBgRed = frame.pixelColor(10, 60).red();
+    const int interiorRed = frame.pixelColor(100, 60).red();
+    int maxRimRed = 0;
+    for (int x = 22; x <= 40; ++x) maxRimRed = qMax(maxRimRed, frame.pixelColor(x, 35).red());
+    check(maxRimRed > qMax(darkBgRed, interiorRed) + 25, "SDF surface renders crisp curved border when borderWidth > 0");
+    pillObject.reset();
+    frame = render();
+    check(warnings.isEmpty() && textureWarnings.isEmpty(), "capsule SDF blur card produces no QML or texture warnings");
     object.reset();
     const QString base = QStringLiteral(APP_ROOT);
     engine.rootContext()->setContextProperty("coverPreviewUrls", QStringList{

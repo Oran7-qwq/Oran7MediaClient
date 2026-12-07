@@ -25,6 +25,7 @@ Item {
     readonly property var layoutTrace: typeof Oran7CoverWallLayoutTiming === "undefined"
         ? null : Oran7CoverWallLayoutTiming
     onNavigatingChanged: {
+        if (navigating) stopEntranceWave()
         if (navigating && active && visible) layoutTrace?.begin(artworkWindow)
         if (!navigating) {
             layoutTrace?.end()
@@ -143,6 +144,199 @@ Item {
     signal togglePlaybackRequested
     property var poolIndexByPosition: new Map()
     ListModel { id: blockPool }
+
+    // 切入封面阵列时的入场动画：聚焦封面提前居中就位，其余封面在纯底色画布上从左上到右下由小方块放大淡入（保留暗色遮罩）。
+    property real entranceWave: -1.0
+    property bool entranceActive: false
+    property bool entranceCenterPending: false
+    function findVisiblePlayingCard() {
+        let best = null
+        let bestDist = Infinity
+        const centerX = cameraPosition.x + width * 0.5
+        const centerY = cameraPosition.y + height * 0.5
+        for (const card of viewportCards) {
+            if (!card || !card.inViewport || !card.artworkVisible || !card.currentCover) continue
+            const rect = card.localRect
+            const dx = card.blockHost.worldX + rect.x + rect.width * 0.5 - centerX
+            const dy = card.blockHost.worldY + rect.y + rect.height * 0.5 - centerY
+            const d = dx * dx + dy * dy
+            if (card.tileKey === selectedTile || d < bestDist) {
+                best = card
+                bestDist = d
+                if (card.tileKey === selectedTile) break
+            }
+        }
+        return best
+    }
+    // 可视区域内没有当前播放歌曲时，在可视区域外部生成预排焦点拼块，再将相机移动居中过去。
+    function relocateOffscreenPlaybackFocus() {
+        if (!active || !initialized || !playbackCoverEntry || width <= 0 || height <= 0) return false
+        const cam = cameraPosition
+        const baseCol = Math.floor((cam.x + width) / blockWidth) + 1
+        const baseRow = Math.floor((cam.y + height * 0.5) / blockHeight)
+        let targetCol = baseCol
+        let targetRow = baseRow
+        let blockKey = targetCol + "," + targetRow
+        let bounds = Qt.rect(targetCol * blockWidth, targetRow * blockHeight, blockWidth, blockHeight)
+        for (let ahead = 0; ahead < 4; ++ahead) {
+            const c = baseCol + ahead
+            const k = c + "," + baseRow
+            const b = Qt.rect(c * blockWidth, baseRow * blockHeight, blockWidth, blockHeight)
+            if (!layoutBlockBounds[k] && !intersectsCamera(b, cam)) {
+                targetCol = c
+                targetRow = baseRow
+                blockKey = k
+                bounds = b
+                break
+            }
+        }
+        const layout = WallLayout.playbackBlockRects(targetCol, targetRow, false, false, pitch, gap)
+        const focusRect = layout.rects[layout.tileKey]
+        if (!focusRect) return false
+
+        invalidateLayoutRequest()
+        layoutAnimation.stop()
+        layoutOverrides = ({})
+        layoutFromRects = ({})
+        layoutBlockBounds = ({})
+        deferredPlaybackLayout = null
+        playbackRelocationTile = ""
+
+        playbackArrival = {
+            key: blockKey,
+            bounds: bounds,
+            tileKey: layout.tileKey,
+            slot: layout.slot,
+            rects: layout.rects,
+            splitSlots: layout.splitSlots
+        }
+
+        viewport.cancelFlick()
+        const targetCamX = focusRect.x + focusRect.width * 0.5 - width * 0.5
+        const targetCamY = focusRect.y + focusRect.height * 0.5 - height * 0.5
+        const homeX = viewport.contentWidth / 2
+        const homeY = viewport.contentHeight / 2
+        setViewportOffset(homeX, homeY, targetCamX - homeX, targetCamY - homeY)
+        reconcilePool()
+
+        const incoming = cardAt(blockKey, layout.slot)
+        if (incoming) {
+            assignTrack(incoming, playbackCoverEntry.index, playbackCoverEntry.track, true, playbackCoverEntry.assignment)
+            incoming.coverAssignedInView = true
+        }
+        autoSelectPending = false
+        coverOwnersDirty = true
+        selectedTile = layout.tileKey
+        visibilityUpdatePending = true
+        updateVisibleCovers()
+        wakeArtworkRequests()
+        return true
+    }
+    function ensurePlayingCoverForEntrance() {
+        if (!active || width <= 0 || height <= 0) return false
+        updatePool()
+        if (sourceDirty || catalogDirty) updateSource()
+        if (visibilityUpdatePending) updateVisibleCovers()
+
+        if (followPlayingSelection && playbackCoverEntry) {
+            const visiblePlaying = findVisiblePlayingCard()
+            if (visiblePlaying) {
+                autoSelectPending = false
+                if (selectedTile !== visiblePlaying.tileKey) {
+                    selectedTile = visiblePlaying.tileKey
+                }
+                return centerOnSelectedTile()
+            }
+            if (relocateOffscreenPlaybackFocus())
+                return true
+        }
+        return centerOnSelectedTile()
+    }
+    function centerOnSelectedTile() {
+        if (!selectedTile || width <= 0 || height <= 0) return false
+        const rect = displayedRect(selectedTile)
+        if (!rect || rect.width <= 0 || rect.height <= 0) return false
+        viewport.cancelFlick()
+        const targetCamX = rect.x + rect.width * 0.5 - width * 0.5
+        const targetCamY = rect.y + rect.height * 0.5 - height * 0.5
+        const homeX = viewport.contentWidth / 2
+        const homeY = viewport.contentHeight / 2
+        setViewportOffset(homeX, homeY, targetCamX - homeX, targetCamY - homeY)
+        flushCameraUpdates()
+        return true
+    }
+    function prepareEntrance() {
+        if (entranceWaveSeq.running) entranceWaveSeq.stop()
+        entranceWave = -0.08
+        entranceActive = true
+        entranceCenterPending = !ensurePlayingCoverForEntrance()
+        for (const card of cardRegistry) {
+            if (!card) continue
+            card.entranceReveal = (!entranceCenterPending && card.selected) ? 1.0 : 0.0
+        }
+    }
+    function playEntranceWave() {
+        if (width <= 0 || height <= 0) {
+            clearEntranceWave()
+            return
+        }
+        if (!entranceActive) prepareEntrance()
+        else if (entranceCenterPending) {
+            entranceCenterPending = !ensurePlayingCoverForEntrance()
+            for (const card of cardRegistry) {
+                if (!card) continue
+                card.entranceReveal = card.selected ? 1.0 : 0.0
+            }
+        }
+        entranceWaveSeq.restart()
+    }
+    function stopEntranceWave() {
+        if (entranceWaveSeq.running) entranceWaveSeq.stop()
+        clearEntranceWave()
+    }
+    function clearEntranceWave() {
+        entranceActive = false
+        entranceCenterPending = false
+        entranceWave = -1.0
+        for (const card of cardRegistry) {
+            if (card && card.entranceReveal !== 1.0) card.entranceReveal = 1.0
+        }
+    }
+    function applyEntranceWave() {
+        if (!entranceActive || width <= 0 || height <= 0) return
+        const invW = 1.0 / width
+        const invH = 1.0 / height
+        const wave = entranceWave
+        for (const card of viewportCards) {
+            if (!card || !card.visible || card.emptySlot) continue
+            if (card.selected) {
+                if (card.entranceReveal !== 1.0) card.entranceReveal = 1.0
+                continue
+            }
+            const rect = screenRect(card)
+            const cx = Math.max(0, Math.min(1, (rect.x + rect.width * 0.5) * invW))
+            const cy = Math.max(0, Math.min(1, (rect.y + rect.height * 0.5) * invH))
+            const diag = cx * 0.56 + cy * 0.44
+            const t = Math.max(0, Math.min(1, (wave - diag) / 0.28))
+            const inv = 1 - t
+            const reveal = 1 - inv * inv * inv
+            if (card.entranceReveal !== reveal) card.entranceReveal = reveal
+        }
+    }
+    onEntranceWaveChanged: applyEntranceWave()
+    SequentialAnimation {
+        id: entranceWaveSeq
+        PauseAnimation { duration: 40 }
+        NumberAnimation {
+            target: root
+            property: "entranceWave"
+            from: -0.08
+            to: 1.34
+            duration: 860
+            easing.type: Easing.InOutSine
+        }
+        onFinished: root.clearEntranceWave()
+    }
 
     // 模型只追加新块或回收屏外块，缩小窗口时保留备用块及其图片缓存。
     function reconcilePool() {
@@ -786,7 +980,7 @@ Item {
         for (const card of leavingArtwork)
             if (!card.inViewport && card.artworkLoading) card.requestedArtworkPath = ""
         leavingArtwork.clear()
-        const playbackEntry = playbackPlaying && followPlayingSelection ? playbackCoverEntry : null
+        const playbackEntry = followPlayingSelection && (playbackPlaying || playbackArrival) ? playbackCoverEntry : null
         const reservePlayback = playbackEntry && (playbackArrival || !autoSelectPending)
         const arrival = playbackArrival
         if (reservePlayback && arrival) {
@@ -898,6 +1092,7 @@ Item {
             if (selectedTile !== playingCard.tileKey) {
                 if (followPlayback) playbackRelocationTile = playingCard.tileKey
                 selectedTile = playingCard.tileKey
+                if (entranceCenterPending) entranceCenterPending = !centerOnSelectedTile()
             } else if (deferredPlaybackLayout) {
                 const next = deferredPlaybackLayout
                 deferredPlaybackLayout = null
@@ -1000,6 +1195,7 @@ Item {
             wakeArtworkRequests()
             requestWallFrame()
         } else {
+            stopEntranceWave()
             layoutTrace?.end()
             if ((runningLayoutRequest && runningLayoutRequest === layoutRequestId) || pendingLayoutRequest) {
                 invalidateLayoutRequest()
@@ -1237,7 +1433,12 @@ Item {
                     visible: inViewport
                     emptySlot: !artworkVisible
                     onInViewportChanged: {
-                        if (!inViewport) coverAssignedInView = false
+                        if (!inViewport) {
+                            coverAssignedInView = false
+                            if (card.entranceReveal !== 1.0 && !root.entranceActive) card.entranceReveal = 1.0
+                        } else if (root.entranceActive) {
+                            card.entranceReveal = card.selected ? 1.0 : 0.0
+                        }
                         root.updateCardVisibility(card)
                     }
                     onZChanged: root.refreshBlockStacking(blockHost)
@@ -1297,7 +1498,7 @@ Item {
                         }
                         Rectangle {
                             objectName: "coverWallPendingTile"
-                            visible: loader.slotHost.needsCard && loader.status !== Loader.Ready
+                            visible: !root.entranceActive && loader.slotHost.needsCard && loader.status !== Loader.Ready
                             x: loader.slotHost.localRect.x; y: loader.slotHost.localRect.y
                             width: Math.max(0, loader.slotHost.localRect.width)
                             height: Math.max(0, loader.slotHost.localRect.height)

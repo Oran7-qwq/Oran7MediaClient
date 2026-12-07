@@ -13,6 +13,7 @@ Item{
 
     property alias visibleOpacity: musicPlayControls.visibleOpacity
     property bool expanded: true
+    property bool prewarmReady: false
     property var preferences: null
     property bool sessionPinned: false
     readonly property bool pinned: preferences ? preferences.musicBottomPinned : sessionPinned
@@ -47,19 +48,29 @@ Item{
         value: root.lyricsOverlayVisible ? 300 : 260
     }
 
+    function openLyricsWindow() {
+        if (animatedWindow_LyricsWin.isAnimating || lyricsEntryTransition.blockingInput
+                || animatedWindow_LyricsWin.state === "fullscreenState") return
+        // 先启动转场遮罩层，再显示全屏歌词窗口，确保首帧即完全遮盖无闪现。
+        lyricsEntryTransition.play()
+        animatedWindow_LyricsWin.open(musicIconItem)
+    }
+
     function closeLyricsWindow() {
-        if (animatedWindow_LyricsWin.isAnimating || !animatedWindow_LyricsWin.visible
+        if (animatedWindow_LyricsWin.isAnimating || lyricsEntryTransition.blockingInput
+                || !animatedWindow_LyricsWin.visible
                 || animatedWindow_LyricsWin.state !== "fullscreenState") return
+        lyricsEntryTransition.stop()
         animatedWindow_LyricsWin.isAnimating = true
         animatedWindow_LyricsWin.state = "iconState"
     }
 
     function toggleLyricsWindow() {
-        if (animatedWindow_LyricsWin.isAnimating) return
+        if (animatedWindow_LyricsWin.isAnimating || lyricsEntryTransition.blockingInput) return
         if (animatedWindow_LyricsWin.visible && animatedWindow_LyricsWin.state === "fullscreenState")
             closeLyricsWindow()
         else
-            animatedWindow_LyricsWin.open(musicIconItem)
+            openLyricsWindow()
     }
 
     // 控件优先接收事件，播放栏剩余区域拦住背景手势。
@@ -85,9 +96,9 @@ Item{
         showRecommendationQueue: root.visibleOpacity > 0
         recommendationQueueOpen: root.recommendationQueueOpen
         onRecommendationQueueClicked: root.recommendationQueueClicked()
-        albumCoverInteractionBlocked: animatedWindow_LyricsWin.isAnimating
+        albumCoverInteractionBlocked: animatedWindow_LyricsWin.isAnimating || lyricsEntryTransition.blockingInput
         onAlbumCoverClicked: root.toggleLyricsWindow()
-        onLyricsButtonClicked: animatedWindow_LyricsWin.open(musicIconItem)
+        onLyricsButtonClicked: root.openLyricsWindow()
         onIslandClicked: root.islandClicked()
         onFloatingLyricsClicked: root.floatingLyricsClicked()
     }
@@ -126,6 +137,7 @@ Item{
         maxTiltAngle: 0
         animDuration: 400
         showCloseButton: false  // 使用自定义关闭按钮，不显示内置的
+        instantOpen: true
         stableContentGeometry: true
 
         // 与播放栏宿主处于同一层级，由主界面安排两者的叠放顺序。
@@ -142,7 +154,7 @@ Item{
                 || animatedWindow_LyricsWin.contentGeometryPending
             themeColor: Qt.alpha(Oran7Theme.Oran7MusicLyricsWindow.backgroundColor ?? "#ffffff",
                                  Oran7Theme.Oran7MusicLyricsWindow.backgroundOpacity ?? 0.02)
-            blurEnabled:Oran7Theme.Oran7MusicLyricsWindow.blurEffectEnabled
+            blurEnabled: Oran7Theme.Oran7MusicLyricsWindow.blurEffectEnabled === true
             saturation:Oran7Theme.Oran7MusicLyricsWindow.saturation
             brightness:Oran7Theme.Oran7MusicLyricsWindow.brightness
             contrast:Oran7Theme.Oran7MusicLyricsWindow.contrast
@@ -158,9 +170,9 @@ Item{
             songTitle: BasicConfig.currentMediaName
             artist: BasicConfig.currentMediaArtistAuthor
             songIdentity: BasicConfig.currentMediaFilePath
+            coverSource: BasicConfig.currentMediaCoverFilePath || "qrc:/image/transparent.png"
             currentTrack: Client.playback.currentTrack
-            playbackPlaying: BasicConfig.globalPlayingFocus === BasicConfig.globalPlayer_MusicPlayerIndex
-                             && Client.playback.playing
+            playbackPlaying: musicPlayControls.vinylSpinning
             playbackOpening: BasicConfig.globalPlayingFocus === BasicConfig.globalPlayer_MusicPlayerIndex
                              && Client.playback.active && !Client.playback.playing
             preferredCoverModel: Client.musicQueue.model
@@ -175,16 +187,35 @@ Item{
                 return [tracks.integrated, tracks.local, tracks.liked, tracks.search, tracks.qqLiked, tracks.qqSearch]
             }
             accentColor: Oran7Theme.Oran7MainGUI.themeColor
-            lyricColor: Oran7Theme.Oran7MusicLyricsWindow["textColorBase-6"]
+            lyricColor: Oran7Theme.Oran7MusicLyricsWindow.textColorBase ?? Oran7Theme.Oran7MusicLyricsWindow["textColorBase-6"]
             secondaryLyricColor: Oran7Theme.Oran7MusicLyricsWindow["textColorBase-4"]
-            activeFontSize: Math.round(Math.max(28, Math.min(48, width / 25,
-                Oran7Theme.Oran7MusicLyricsWindow["textSizeBase-3"] * 1.5)))
-            restingFontSize: Math.round(activeFontSize * 0.74)
+            ambientBlurEnabled: Oran7Theme.Oran7MusicLyricsWindow.blurEffectEnabled === true
+            vinylEnabled: Oran7Theme.Oran7MusicLyricsWindow.vinylEnabled !== false
+            vinylStyle: Oran7Theme.Oran7MusicLyricsWindow.vinylStyle ?? "acrylic"
+            vinylOpacity: Oran7Theme.Oran7MusicLyricsWindow.vinylOpacity ?? 0.55
+            lyricDepthBlurEnabled: Oran7Theme.Oran7MusicLyricsWindow.lyricDepthBlurEnabled !== false
+            activeFontSize: Math.round(Math.max(16, Math.min(44, width / 38,
+                Oran7Theme.Oran7MusicLyricsWindow["textSizeBase-3"] * 1.05)))
+            restingFontSize: Math.round(activeFontSize * 0.76)
             bottomClearance: Math.max(100, root.height + 40)
             presentationActive: animatedWindow_LyricsWin.visible && !animatedWindow_LyricsWin.isAnimating
             onCloseRequested: root.closeLyricsWindow()
             onTrackActivated: (model, index) => Client.musicQueue.activate(model, index)
             onTogglePlaybackRequested: Client.musicQueue.toggleCurrent()
+            onAmbientBlurToggled: enabled => Oran7Theme.saveComponentToken("Oran7MusicLyricsWindow", "blurEffectEnabled", enabled)
+            onVinylEnabledToggled: enabled => Oran7Theme.saveComponentToken("Oran7MusicLyricsWindow", "vinylEnabled", enabled)
+            onVinylStyleSelected: style => Oran7Theme.saveComponentToken("Oran7MusicLyricsWindow", "vinylStyle", style)
+            onVinylOpacityEdited: opacity => Oran7Theme.saveComponentToken("Oran7MusicLyricsWindow", "vinylOpacity", opacity)
+            onLyricDepthBlurToggled: enabled => Oran7Theme.saveComponentToken("Oran7MusicLyricsWindow", "lyricDepthBlurEnabled", enabled)
+        }
+
+        // 终末地工业风全屏入场转场层（打开时覆盖揭幕，结束后自动卸载）
+        Oran7LyricsEndfieldTransition {
+            id: lyricsEntryTransition
+            anchors.fill: parent
+            z: 50
+            shaderClient: Client
+            prewarmReady: root.prewarmReady
         }
     }
 }

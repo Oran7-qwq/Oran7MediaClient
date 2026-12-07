@@ -12,6 +12,7 @@ Column {
     property bool headingGradientEnabled: true
     property alias expanded: heading.expand
     property var activeChoice: null
+    property int index: 0
     readonly property bool popupOpen: activeChoice !== null
     function closePopup() { if (activeChoice) activeChoice.popup.close() }
     onExpandedChanged: if (!expanded) closePopup()
@@ -19,7 +20,7 @@ Column {
     Oran7SettingItem {
         id: heading
         objectName: "uiPreferencesHeading"
-        index: 3
+        index: root.index
         text: qsTranslate("Oran7Ui", "通用基础设置")
         fontBold: true
         gradientMaskEnabled: root.headingGradientEnabled

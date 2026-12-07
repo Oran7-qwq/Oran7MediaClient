@@ -34,14 +34,6 @@ Rectangle {
     }
     readonly property bool musicTerminalActive: currentStackName === "MusicTerminalStack"
     readonly property bool musicPageActive: musicTerminalActive || currentStackName === "IntegratedMusicStack"
-    readonly property bool recommendationQueueOpen: recommendationDrawer.opened
-    readonly property bool recommendationQueueVisible: recommendationDrawer.visible
-    property Item recommendationOverlayHost: null
-    property real recommendationOverlayZ: 1
-
-    function toggleRecommendationQueue() {
-        recommendationDrawer.toggle()
-    }
 
     function navigateTo(stackName) {
         return mainStackView.navigateTo(stackName)
@@ -283,19 +275,6 @@ Rectangle {
                 bottomOverlayInset: Qt.binding(function() { return root.musicBottomInset })
             }
         })
-    }
-
-    Oran7RecommendationDrawer {
-        id: recommendationDrawer
-        anchors.top: mainStackView.top
-        anchors.bottom: mainStackView.bottom
-        anchors.right: parent.right
-        width: Math.min(440, parent.width)
-        z: 1
-        overlayHost: root.recommendationOverlayHost
-        overlayZ: root.recommendationOverlayZ
-        available: root.musicPageActive
-        bottomOverlayInset: root.musicBottomInset
     }
 
     Connections {
