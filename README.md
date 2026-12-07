@@ -36,13 +36,13 @@
 
 ---
 
-Oran7MediaClient 是一款基于 **C++ 与 Qt Quick / QML** 的 Windows 桌面多媒体应用。把听歌、看片、看直播和录屏放在同一个界面里，也给歌词、音效、背景与配色留下自由调整的空间。
+Oran7MediaClient 是一款基于 **C++ 与 Qt Quick / QML** 的 Windows 桌面多媒体应用。把听歌、Video、看Live Watching和LiveStudio放在同一个界面里，也给歌词、音效、背景与配色留下自由调整的空间。
 
 当前处于持续开发阶段，注重日常使用体验与界面细节。
 
 ## 界面预览
 
-### 01 / 桌面录制工作台
+### 01 / 直播工作台
 
 **左侧选择来源，中间实时预览，右侧调整输出。**
 
@@ -68,7 +68,7 @@ Oran7MediaClient 是一款基于 **C++ 与 Qt Quick / QML** 的 Windows 桌面�
   </a>
 </p>
 
-<p align="center"><sub>高位深处理 · HDR / SDR 输出适配 · 沉浸播放 · 进度记忆</sub></p>
+<p align="center"><sub>高位深处理 · HDR / SDR 输出适配 · 沉浸播放 · THE-TRUE 无边框</sub></p>
 
 <details>
 <summary>关于 HDR 展示</summary>
@@ -182,8 +182,5 @@ cmake --build --preset release
 <p align="center">
   <strong>Oran7MediaClient</strong><br>
   <sub>听喜欢的音乐，看想看的画面。</sub>
-<<<<<<< HEAD
 </p>
-=======
-</p>
->>>>>>> 22b3368c39c51dbd081419ad08640054ba562091
+
